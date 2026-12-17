@@ -1,17 +1,31 @@
 import os, sqlite3, time, uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 BRIDGE_API_KEY = os.environ.get("BRIDGE_API_KEY", "")
 DEVICE_TOKEN = os.environ.get("DEVICE_TOKEN", "")
 DB_PATH = os.environ.get("DB_PATH", "bridge.db")
 DASHBOARD_FILE = Path(__file__).with_name("dashboard.html")
 
-app = FastAPI(title="ChatGPT Termux Bridge", version="0.2.0",
-              description="Allowlisted command relay. No arbitrary shell execution.")
+mcp = FastMCP("ChatGPT Termux Bridge", stateless_http=True, json_response=True)
+
+@asynccontextmanager
+async def lifespan(app):
+    init_db()
+    async with mcp.session_manager.run():
+        yield
+
+app = FastAPI(
+    title="ChatGPT Termux Bridge",
+    version="0.3.0",
+    description="Allowlisted command relay. No arbitrary shell execution.",
+    lifespan=lifespan
+)
 
 def require_config():
     if not BRIDGE_API_KEY or not DEVICE_TOKEN:
@@ -44,16 +58,49 @@ def init_db():
             created REAL NOT NULL, updated REAL NOT NULL, result TEXT
         )""")
 
-@app.on_event("startup")
-def startup():
-    init_db()
-
 @app.get("/")
 @app.get("/dashboard")
 def dashboard():
     if not DASHBOARD_FILE.exists():
         raise HTTPException(404, "Dashboard file is missing")
     return FileResponse(DASHBOARD_FILE, media_type="text/html")
+
+
+
+def request_device_action(action):
+    now = time.time()
+    job_id = str(uuid.uuid4())
+
+    with db() as con:
+        con.execute(
+            "INSERT INTO jobs VALUES (?, ?, 'queued', ?, ?, NULL)",
+            (job_id, action, now, now)
+        )
+
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        with db() as con:
+            row = con.execute(
+                "SELECT status, result FROM jobs WHERE id=?",
+                (job_id,)
+            ).fetchone()
+
+        if row and row["status"] in ("completed", "failed"):
+            return f"Status: {row['status']}\nResult: {row['result'] or ''}"
+
+        time.sleep(1)
+
+    return "The phone has not responded yet. Please try again."
+
+@mcp.tool()
+def battery_status() -> str:
+    """Read the paired Android phone's battery status."""
+    return request_device_action("battery_status")
+
+@mcp.tool()
+def device_time() -> str:
+    """Read the paired Android phone's current date and time."""
+    return request_device_action("device_time")
 
 class JobRequest(BaseModel):
     action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test)$")
@@ -111,3 +158,43 @@ def finish_job(job_id: str, body: JobResult, x_device_token: str | None = Header
         if cur.rowcount == 0:
             raise HTTPException(404, "Running job not found")
     return {"ok": True}
+
+
+# MCP endpoint. Only the Render hostname is allowed.
+mcp_http_app = mcp.streamable_http_app(
+    streamable_http_path="/",
+    host="0.0.0.0",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "chatgpt-termux-bridge-hyil.onrender.com",
+            "chatgpt-termux-bridge-hyil.onrender.com:*"
+        ],
+        allowed_origins=[]
+    )
+)
+
+# Secret URL protection for the public MCP endpoint.
+MCP_PATH_SECRET = os.environ.get("MCP_PATH_SECRET", "")
+
+class SecretPathGuard:
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            expected = "/" + MCP_PATH_SECRET
+            if not MCP_PATH_SECRET or scope.get("path") != expected:
+                from starlette.responses import PlainTextResponse
+                response = PlainTextResponse("Not found", status_code=404)
+                await response(scope, receive, send)
+                return
+
+            scope = dict(scope)
+            scope["path"] = "/"
+            scope["raw_path"] = b"/"
+
+        await self.application(scope, receive, send)
+
+# Keep this last so existing FastAPI routes remain accessible.
+app.mount("/mcp", SecretPathGuard(mcp_http_app))
