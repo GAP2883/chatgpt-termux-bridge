@@ -1,4 +1,4 @@
-import os, time, subprocess, requests, json, shutil
+import os, time, subprocess, requests, json, shutil, shlex
 from datetime import datetime
 
 BASE = os.environ.get("BRIDGE_URL", "").rstrip("/")
@@ -20,7 +20,27 @@ def run_api(args, timeout=15):
     return p.stdout.strip()
 
 def execute(action):
-    # Explicit allowlist. Never pass cloud-provided text to a shell.
+    # Explicit allowlist. Shell commands are tokenized and run without a shell.
+    if action.startswith("run_shell_command:"):
+        command = action.split(":", 1)[1]
+        if not command or len(command) > 500:
+            raise ValueError("Command must contain 1–500 characters")
+        try:
+            parts = shlex.split(command)
+        except ValueError as exc:
+            raise ValueError(f"Invalid command syntax: {exc}")
+        if not parts or parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"}:
+            raise ValueError("Command not allowed. Supported: pwd, ls, date, uname, whoami, df, du")
+        if any(token in {";", "&&", "||", "|", ">", ">>", "<", "$(", "`"} or token.startswith("/") or ".." in token.split("/") for token in parts[1:]):
+            raise ValueError("Shell operators and absolute or parent-directory paths are not allowed")
+        result = subprocess.run(parts, cwd=os.path.expanduser("~"), capture_output=True,
+                                text=True, timeout=15, shell=False)
+        output = result.stdout.strip()
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or output or "Command failed")[:1000])
+        return output[:3500] or "(command completed with no output)"
+
+    # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
         data = json.loads(raw)
