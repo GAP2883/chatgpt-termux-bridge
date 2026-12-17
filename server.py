@@ -1,0 +1,98 @@
+import os, sqlite3, time, uuid
+from contextlib import contextmanager
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+BRIDGE_API_KEY = os.environ.get("BRIDGE_API_KEY", "")
+DEVICE_TOKEN = os.environ.get("DEVICE_TOKEN", "")
+DB_PATH = os.environ.get("DB_PATH", "bridge.db")
+
+app = FastAPI(title="ChatGPT Termux Bridge", version="0.1.0",
+              description="Allowlisted command relay. No arbitrary shell execution.")
+
+def require_config():
+    if not BRIDGE_API_KEY or not DEVICE_TOKEN:
+        raise HTTPException(503, "Server secrets are not configured")
+
+def auth_chat(x_bridge_key: str | None):
+    require_config()
+    if not x_bridge_key or x_bridge_key != BRIDGE_API_KEY:
+        raise HTTPException(401, "Invalid ChatGPT bridge key")
+
+def auth_device(x_device_token: str | None):
+    require_config()
+    if not x_device_token or x_device_token != DEVICE_TOKEN:
+        raise HTTPException(401, "Invalid device token")
+
+@contextmanager
+def db():
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    con.row_factory = sqlite3.Row
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+def init_db():
+    with db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS jobs (
+            id TEXT PRIMARY KEY, action TEXT NOT NULL, status TEXT NOT NULL,
+            created REAL NOT NULL, updated REAL NOT NULL, result TEXT
+        )""")
+
+@app.on_event("startup")
+def startup():
+    init_db()
+
+class JobRequest(BaseModel):
+    action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test)$")
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "chatgpt-termux-bridge", "version": "0.1.0"}
+
+@app.post("/v1/jobs")
+def create_job(body: JobRequest, x_bridge_key: str | None = Header(default=None)):
+    auth_chat(x_bridge_key)
+    now = time.time()
+    job_id = str(uuid.uuid4())
+    with db() as con:
+        con.execute("INSERT INTO jobs VALUES (?, ?, 'queued', ?, ?, NULL)",
+                    (job_id, body.action, now, now))
+    return {"job_id": job_id, "action": body.action, "status": "queued",
+            "message": "Queued for the paired Termux device."}
+
+@app.get("/v1/jobs/{job_id}")
+def get_job(job_id: str, x_bridge_key: str | None = Header(default=None)):
+    auth_chat(x_bridge_key)
+    with db() as con:
+        row = con.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Job not found")
+    return dict(row)
+
+@app.get("/device/next")
+def device_next(x_device_token: str | None = Header(default=None)):
+    auth_device(x_device_token)
+    with db() as con:
+        row = con.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created LIMIT 1").fetchone()
+        if not row:
+            return {"job": None}
+        con.execute("UPDATE jobs SET status='running', updated=? WHERE id=?",
+                    (time.time(), row["id"]))
+    return {"job": {"id": row["id"], "action": row["action"]}}
+
+class JobResult(BaseModel):
+    status: str = Field(..., pattern="^(completed|failed)$")
+    result: str = Field("", max_length=4000)
+
+@app.post("/device/jobs/{job_id}/result")
+def finish_job(job_id: str, body: JobResult, x_device_token: str | None = Header(default=None)):
+    auth_device(x_device_token)
+    with db() as con:
+        cur = con.execute("UPDATE jobs SET status=?, result=?, updated=? WHERE id=? AND status='running'",
+                          (body.status, body.result, time.time(), job_id))
+        if cur.rowcount == 0:
+            raise HTTPException(404, "Running job not found")
+    return {"ok": True}

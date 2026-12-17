@@ -1,0 +1,71 @@
+import os, time, subprocess, requests, json, shutil
+from datetime import datetime
+
+BASE = os.environ.get("BRIDGE_URL", "").rstrip("/")
+TOKEN = os.environ.get("DEVICE_TOKEN", "")
+POLL_SECONDS = 5
+
+if not BASE.startswith("https://"):
+    raise SystemExit("BRIDGE_URL must begin with https://")
+if len(TOKEN) < 32:
+    raise SystemExit("DEVICE_TOKEN must be a long random secret (at least 32 characters)")
+
+HEADERS = {"X-Device-Token": TOKEN}
+SESSION = requests.Session()
+
+def run_api(args, timeout=15):
+    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if p.returncode != 0:
+        raise RuntimeError((p.stderr or p.stdout or "Command failed")[:1000])
+    return p.stdout.strip()
+
+def execute(action):
+    # Explicit allowlist. Never pass cloud-provided text to a shell.
+    if action == "battery_status":
+        raw = run_api(["termux-battery-status"])
+        data = json.loads(raw)
+        return json.dumps({
+            "percentage": data.get("percentage"),
+            "status": data.get("status"),
+            "health": data.get("health"),
+            "plugged": data.get("plugged")
+        })
+    if action == "device_time":
+        return datetime.now().astimezone().isoformat()
+    if action == "storage_summary":
+        total, used, free = shutil.disk_usage(os.path.expanduser("~"))
+        return json.dumps({"home_total_bytes": total, "home_used_bytes": used,
+                           "home_free_bytes": free})
+    if action == "notify_test":
+        run_api(["termux-notification", "--title", "Bridge test",
+                 "--content", "Authenticated cloud bridge is connected."])
+        return "Test notification sent."
+    raise ValueError("Action is not allowlisted")
+
+def main():
+    print("ChatGPT Termux Bridge agent started. Ctrl+C to stop.")
+    while True:
+        try:
+            r = SESSION.get(BASE + "/device/next", headers=HEADERS, timeout=20)
+            r.raise_for_status()
+            job = r.json().get("job")
+            if job:
+                job_id, action = job["id"], job["action"]
+                try:
+                    result = execute(action)
+                    payload = {"status": "completed", "result": result}
+                except Exception as e:
+                    payload = {"status": "failed", "result": str(e)[:1000]}
+                rr = SESSION.post(BASE + f"/device/jobs/{job_id}/result",
+                                  headers=HEADERS, json=payload, timeout=20)
+                rr.raise_for_status()
+                print(f"{action}: {payload['status']} — {payload['result']}")
+        except KeyboardInterrupt:
+            print("\nAgent stopped.")
+            break
+        except Exception as e:
+            print("Connection/agent error:", str(e)[:300])
+        time.sleep(POLL_SECONDS)
+
+if __name__ == "__main__":
+    main()

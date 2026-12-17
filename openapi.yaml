@@ -1,0 +1,68 @@
+openapi: 3.1.0
+info:
+  title: ChatGPT Termux Bridge
+  version: 0.1.0
+  description: Queue a small set of allowlisted actions on your paired Android phone.
+servers:
+  - url: https://YOUR-DEPLOYED-HOST
+components:
+  securitySchemes:
+    BridgeKey:
+      type: apiKey
+      in: header
+      name: X-Bridge-Key
+  schemas:
+    JobRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [battery_status, device_time, storage_summary, notify_test]
+security:
+  - BridgeKey: []
+paths:
+  /v1/jobs:
+    post:
+      operationId: queuePhoneAction
+      summary: Queue one allowlisted action on the paired Android phone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobRequest'
+      responses:
+        '200':
+          description: Job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: {type: string}
+                  action: {type: string}
+                  status: {type: string}
+                  message: {type: string}
+  /v1/jobs/{job_id}:
+    get:
+      operationId: getPhoneActionResult
+      summary: Check status and result of a queued phone action
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Job status and result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string}
+                  action: {type: string}
+                  status: {type: string}
+                  result: {type: [string, 'null']}
