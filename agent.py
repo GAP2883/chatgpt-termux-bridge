@@ -56,7 +56,7 @@ def main():
     print("ChatGPT Termux Bridge agent started. Ctrl+C to stop.")
     while True:
         try:
-            r = SESSION.get(BASE + "/device/next", headers=HEADERS, timeout=20)
+            r = SESSION.get(BASE + "/device/next", headers=HEADERS, timeout=60)
             r.raise_for_status()
             job = r.json().get("job")
             if job:
@@ -67,7 +67,7 @@ def main():
                 except Exception as e:
                     payload = {"status": "failed", "result": str(e)[:1000]}
                 rr = SESSION.post(BASE + f"/device/jobs/{job_id}/result",
-                                  headers=HEADERS, json=payload, timeout=20)
+                                  headers=HEADERS, json=payload, timeout=60)
                 rr.raise_for_status()
                 print(f"{action}: {payload['status']} — {payload['result']}")
         except KeyboardInterrupt:

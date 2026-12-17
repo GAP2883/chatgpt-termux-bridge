@@ -89,7 +89,7 @@ def request_device_action(action):
             (job_id, action, now, now)
         )
 
-    deadline = time.time() + 30
+    deadline = time.time() + 90
     while time.time() < deadline:
         with db() as con:
             row = con.execute(
