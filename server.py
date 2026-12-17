@@ -144,6 +144,12 @@ async def run_shell_command(command: str) -> str:
 
 
 @mcp.tool()
+async def bootstrap_freefall_android() -> str:
+    """Create the fixed Freefall Android MVP scaffold under ~/Freefall-Android-Work/android. Refuses to overwrite existing files."""
+    return await request_device_action("freefall_android_bootstrap")
+
+
+@mcp.tool()
 async def git_status() -> str:
     """Safely inspect Git status of the Termux Bridge project."""
     return await request_device_action("git_status")
@@ -154,7 +160,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test"]) -> 
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|run_shell_command:.{1,500})$")
+    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|run_shell_command:.{1,500})$")
 
 @app.get("/health")
 def health():
