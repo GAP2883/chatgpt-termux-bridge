@@ -162,7 +162,6 @@ def finish_job(job_id: str, body: JobResult, x_device_token: str | None = Header
 
 # MCP endpoint. Only the Render hostname is allowed.
 mcp_http_app = mcp.streamable_http_app(
-    streamable_http_path="/",
     host="0.0.0.0",
     transport_security=TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
@@ -183,7 +182,7 @@ class SecretPathGuard:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
-            expected = "/" + MCP_PATH_SECRET
+            expected = "/" + MCP_PATH_SECRET + "/mcp"
             if not MCP_PATH_SECRET or scope.get("path") != expected:
                 from starlette.responses import PlainTextResponse
                 response = PlainTextResponse("Not found", status_code=404)
@@ -191,10 +190,10 @@ class SecretPathGuard:
                 return
 
             scope = dict(scope)
-            scope["path"] = "/"
-            scope["raw_path"] = b"/"
+            scope["path"] = "/mcp"
+            scope["raw_path"] = b"/mcp"
 
         await self.application(scope, receive, send)
 
 # Keep this last so existing FastAPI routes remain accessible.
-app.mount("/mcp", SecretPathGuard(mcp_http_app))
+app.mount("/", SecretPathGuard(mcp_http_app))
