@@ -29,11 +29,26 @@ def execute(action):
             parts = shlex.split(command)
         except ValueError as exc:
             raise ValueError(f"Invalid command syntax: {exc}")
-        if not parts or (parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"} and parts not in (["git", "diff", "--", "agent.py"], ["git", "stash", "show", "-p", "stash@{0}"], ["git", "pull", "origin", "master"])):
-            raise ValueError("Command not allowed. Supported: pwd, ls, date, uname, whoami, df, du, git diff -- agent.py, git stash show -p stash@{0}, git pull origin master")
+        freefall_commands = (
+            ["sed", "-n", "75,125p", "clients/protocol/src/lib.rs"],
+            ["grep", "-R", "-n", "CAPABILITIES", "clients"],
+            ["grep", "-R", "-n", "-E", "const CAPABILITIES|CAPABILITIES *=", "clients"],
+        )
+        git_commands = (
+            ["git", "diff", "--", "agent.py"],
+            ["git", "stash", "show", "-p", "stash@{0}"],
+            ["git", "pull", "origin", "master"],
+        )
+        if not parts or (parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"} and parts not in git_commands and parts not in freefall_commands):
+            raise ValueError("Command not allowed. Only basic read-only commands, approved Git commands, and three exact read-only Freefall inspection commands are supported")
         if any(token in {";", "&&", "||", "|", ">", ">>", "<", "$(", "`"} or token.startswith("/") or ".." in token.split("/") for token in parts[1:]):
             raise ValueError("Shell operators and absolute or parent-directory paths are not allowed")
-        command_cwd = os.path.expanduser("~/chatgpt-bridge") if parts in (["git", "diff", "--", "agent.py"], ["git", "stash", "show", "-p", "stash@{0}"], ["git", "pull", "origin", "master"]) else os.path.expanduser("~")
+        if parts in git_commands:
+            command_cwd = os.path.expanduser("~/chatgpt-bridge")
+        elif parts in freefall_commands:
+            command_cwd = os.path.expanduser("~/Freefall-Android-Work")
+        else:
+            command_cwd = os.path.expanduser("~")
         result = subprocess.run(parts, cwd=command_cwd, capture_output=True,
                                 text=True, timeout=15, shell=False)
         output = result.stdout.strip()
