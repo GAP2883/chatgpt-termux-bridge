@@ -117,6 +117,23 @@ async def device_time() -> str:
 
 
 @mcp.tool()
+async def run_shell_command(command: str) -> str:
+    """Run an approved read-only shell command on the paired Termux phone. Supported commands: pwd, ls, date, uname, whoami, df, du. No shell operators, scripts, or destructive commands."""
+    import shlex
+    if not command or len(command) > 500:
+        return "Command must contain 1–500 characters."
+    try:
+        parts = shlex.split(command)
+    except ValueError as exc:
+        return f"Invalid command syntax: {exc}"
+    if not parts or parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"}:
+        return "Command not allowed. Supported commands: pwd, ls, date, uname, whoami, df, du."
+    if any(token in {";", "&&", "||", "|", ">", ">>", "<", "$(", "`"} or token.startswith("/") or ".." in token.split("/") for token in parts[1:]):
+        return "Shell operators and absolute or parent-directory paths are not allowed."
+    return await request_device_action("run_shell_command:" + command)
+
+
+@mcp.tool()
 async def git_status() -> str:
     """Safely inspect Git status of the Termux Bridge project."""
     return await request_device_action("git_status")
@@ -127,7 +144,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test"]) -> 
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test|git_status)$")
+    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|run_shell_command:.{1,500})$")
 
 @app.get("/health")
 def health():
