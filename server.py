@@ -118,7 +118,7 @@ async def device_time() -> str:
 
 @mcp.tool()
 async def run_shell_command(command: str) -> str:
-    """Run an approved read-only shell command on the paired Termux phone. Supported commands: pwd, ls, date, uname, whoami, df, du, and the exact read-only commands 'git diff -- agent.py' and 'git stash show -p stash@{0}', plus the exact update command 'git pull origin master'. No shell operators, scripts, or destructive commands."""
+    """Run an approved read-only shell command on the paired Termux phone. Supported commands: pwd, ls, date, uname, whoami, df, du, and the exact read-only commands 'git diff -- agent.py' and 'git stash show -p stash@{0}', plus the exact update command 'git pull origin master'. No shell operators, scripts, or destructive commands; only three exact Freefall source-inspection commands are additionally allowed."""
     import shlex
     if not command or len(command) > 500:
         return "Command must contain 1–500 characters."
@@ -126,8 +126,18 @@ async def run_shell_command(command: str) -> str:
         parts = shlex.split(command)
     except ValueError as exc:
         return f"Invalid command syntax: {exc}"
-    if not parts or (parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"} and parts not in (["git", "diff", "--", "agent.py"], ["git", "stash", "show", "-p", "stash@{0}"], ["git", "pull", "origin", "master"])):
-        return "Command not allowed. Supported commands: pwd, ls, date, uname, whoami, df, du, git diff -- agent.py, git stash show -p stash@{0}, git pull origin master."
+    freefall_commands = (
+        ["sed", "-n", "75,125p", "clients/protocol/src/lib.rs"],
+        ["grep", "-R", "-n", "CAPABILITIES", "clients"],
+        ["grep", "-R", "-n", "-E", "const CAPABILITIES|CAPABILITIES *=", "clients"],
+    )
+    git_commands = (
+        ["git", "diff", "--", "agent.py"],
+        ["git", "stash", "show", "-p", "stash@{0}"],
+        ["git", "pull", "origin", "master"],
+    )
+    if not parts or (parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"} and parts not in git_commands and parts not in freefall_commands):
+        return "Command not allowed. Supported: pwd, ls, date, uname, whoami, df, du, approved Git commands, and three exact read-only Freefall inspection commands."
     if any(token in {";", "&&", "||", "|", ">", ">>", "<", "$(", "`"} or token.startswith("/") or ".." in token.split("/") for token in parts[1:]):
         return "Shell operators and absolute or parent-directory paths are not allowed."
     return await request_device_action("run_shell_command:" + command)
