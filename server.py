@@ -12,7 +12,19 @@ DEVICE_TOKEN = os.environ.get("DEVICE_TOKEN", "")
 DB_PATH = os.environ.get("DB_PATH", "bridge.db")
 DASHBOARD_FILE = Path(__file__).with_name("dashboard.html")
 
-mcp = FastMCP("ChatGPT Termux Bridge", stateless_http=True, json_response=True)
+mcp = FastMCP(
+    "ChatGPT Termux Bridge",
+    stateless_http=True,
+    json_response=True,
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "chatgpt-termux-bridge-hyil.onrender.com",
+            "chatgpt-termux-bridge-hyil.onrender.com:*"
+        ],
+        allowed_origins=[]
+    )
+)
 
 @asynccontextmanager
 async def lifespan(app):
