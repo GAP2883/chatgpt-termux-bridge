@@ -1,6 +1,7 @@
 import os, sqlite3, time, uuid, asyncio
 from contextlib import contextmanager, asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -119,6 +120,11 @@ async def device_time() -> str:
 async def git_status() -> str:
     """Safely inspect Git status of the Termux Bridge project."""
     return await request_device_action("git_status")
+
+@mcp.tool()
+async def run_approved_task(task: Literal["storage_summary", "notify_test"]) -> str:
+    """Run one of the explicitly approved Termux tasks: storage_summary or notify_test. No arbitrary shell commands are accepted."""
+    return await request_device_action(task)
 
 class JobRequest(BaseModel):
     action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test|git_status)$")
