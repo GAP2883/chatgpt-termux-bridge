@@ -30,6 +30,16 @@ def execute(action):
             "health": data.get("health"),
             "plugged": data.get("plugged")
         })
+    if action == "git_status":
+        result = subprocess.run(
+            ["git", "status", "--short", "--branch"],
+            cwd=os.path.expanduser("~/chatgpt-bridge"),
+            capture_output=True, text=True, timeout=15
+        )
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr[:500])
+        return result.stdout.strip() or "Working tree clean"
+
     if action == "device_time":
         return datetime.now().astimezone().isoformat()
     if action == "storage_summary":

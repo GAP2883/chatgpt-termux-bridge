@@ -114,8 +114,14 @@ def device_time() -> str:
     """Read the paired Android phone's current date and time."""
     return request_device_action("device_time")
 
+
+@mcp.tool()
+def git_status() -> str:
+    """Safely inspect Git status of the Termux Bridge project."""
+    return request_device_action("git_status")
+
 class JobRequest(BaseModel):
-    action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test)$")
+    action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test|git_status)$")
 
 @app.get("/health")
 def health():
