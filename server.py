@@ -1,4 +1,4 @@
-import os, sqlite3, time, uuid
+import os, sqlite3, time, uuid, asyncio
 from contextlib import contextmanager, asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
@@ -79,7 +79,7 @@ def dashboard():
 
 
 
-def request_device_action(action):
+async def request_device_action(action):
     now = time.time()
     job_id = str(uuid.uuid4())
 
@@ -100,25 +100,25 @@ def request_device_action(action):
         if row and row["status"] in ("completed", "failed"):
             return f"Status: {row['status']}\nResult: {row['result'] or ''}"
 
-        time.sleep(1)
+        await asyncio.sleep(1)
 
     return "The phone has not responded yet. Please try again."
 
 @mcp.tool()
-def battery_status() -> str:
+async def battery_status() -> str:
     """Read the paired Android phone's battery status."""
-    return request_device_action("battery_status")
+    return await request_device_action("battery_status")
 
 @mcp.tool()
-def device_time() -> str:
+async def device_time() -> str:
     """Read the paired Android phone's current date and time."""
-    return request_device_action("device_time")
+    return await request_device_action("device_time")
 
 
 @mcp.tool()
-def git_status() -> str:
+async def git_status() -> str:
     """Safely inspect Git status of the Termux Bridge project."""
-    return request_device_action("git_status")
+    return await request_device_action("git_status")
 
 class JobRequest(BaseModel):
     action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test|git_status)$")
