@@ -86,6 +86,27 @@ def execute(action):
         run_api(["termux-notification", "--title", "Bridge test",
                  "--content", "Authenticated cloud bridge is connected."])
         return "Test notification sent."
+    if action == "freefall_android_bootstrap":
+        import freefall_android_payload
+        root = os.path.realpath(os.path.expanduser("~/Freefall-Android-Work"))
+        target = os.path.realpath(os.path.join(root, "android"))
+        if os.path.commonpath([root, target]) != root or target == root:
+            raise ValueError("Unsafe Android project path")
+        os.makedirs(target, exist_ok=True)
+        created, skipped = [], []
+        for relative, content in freefall_android_payload.FILES.items():
+            destination = os.path.realpath(os.path.join(target, relative))
+            if os.path.commonpath([target, destination]) != target:
+                raise ValueError("Unsafe output path")
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            if os.path.exists(destination):
+                skipped.append(relative)
+                continue
+            with open(destination, "x", encoding="utf-8") as handle:
+                handle.write(content)
+            created.append(relative)
+        return json.dumps({"created": created, "already_present_not_overwritten": skipped,
+                           "destination": target}, indent=2)
     raise ValueError("Action is not allowlisted")
 
 def main():
