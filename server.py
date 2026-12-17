@@ -161,17 +161,7 @@ def finish_job(job_id: str, body: JobResult, x_device_token: str | None = Header
 
 
 # MCP endpoint. Only the Render hostname is allowed.
-mcp_http_app = mcp.streamable_http_app(
-    host="0.0.0.0",
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=[
-            "chatgpt-termux-bridge-hyil.onrender.com",
-            "chatgpt-termux-bridge-hyil.onrender.com:*"
-        ],
-        allowed_origins=[]
-    )
-)
+mcp_http_app = mcp.streamable_http_app()
 
 # Secret URL protection for the public MCP endpoint.
 MCP_PATH_SECRET = os.environ.get("MCP_PATH_SECRET", "")
