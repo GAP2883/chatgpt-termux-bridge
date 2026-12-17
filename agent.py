@@ -29,11 +29,12 @@ def execute(action):
             parts = shlex.split(command)
         except ValueError as exc:
             raise ValueError(f"Invalid command syntax: {exc}")
-        if not parts or parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"}:
-            raise ValueError("Command not allowed. Supported: pwd, ls, date, uname, whoami, df, du")
+        if not parts or (parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"} and parts != ["git", "diff", "--", "agent.py"]):
+            raise ValueError("Command not allowed. Supported: pwd, ls, date, uname, whoami, df, du, git diff -- agent.py")
         if any(token in {";", "&&", "||", "|", ">", ">>", "<", "$(", "`"} or token.startswith("/") or ".." in token.split("/") for token in parts[1:]):
             raise ValueError("Shell operators and absolute or parent-directory paths are not allowed")
-        result = subprocess.run(parts, cwd=os.path.expanduser("~"), capture_output=True,
+        command_cwd = os.path.expanduser("~/chatgpt-bridge") if parts == ["git", "diff", "--", "agent.py"] else os.path.expanduser("~")
+        result = subprocess.run(parts, cwd=command_cwd, capture_output=True,
                                 text=True, timeout=15, shell=False)
         output = result.stdout.strip()
         if result.returncode != 0:
