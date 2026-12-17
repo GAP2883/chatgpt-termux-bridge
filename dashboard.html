@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Termux Bridge</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--panel2:#172438;--line:#26364c;--txt:#edf4ff;--muted:#9aabc1;--accent:#65a8ff;--green:#42d392;--red:#ff7474;--amber:#f5c76a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#172a43 0,#0b1220 55%);color:var(--txt);font:15px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:760px;margin:auto;padding:22px 16px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+h1{font-size:23px;margin:0;letter-spacing:-.5px}.sub{color:var(--muted);font-size:13px;margin-top:5px}
+.pill{font-size:12px;border:1px solid var(--line);border-radius:30px;padding:7px 10px;color:var(--muted);white-space:nowrap}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:6px}
+.card{background:linear-gradient(145deg,rgba(23,36,56,.97),rgba(16,27,43,.97));border:1px solid var(--line);border-radius:18px;padding:17px;margin:13px 0;box-shadow:0 12px 30px #0002}
+h2{font-size:15px;margin:0 0 13px}.muted{color:var(--muted)}label{display:block;color:var(--muted);font-size:12px;margin:0 0 7px}
+input{width:100%;background:#0b1422;border:1px solid var(--line);border-radius:11px;padding:13px;color:var(--txt);font:inherit;outline:none}input:focus{border-color:var(--accent)}
+.row{display:flex;gap:9px}.row>*{flex:1;min-width:0}button{border:0;border-radius:12px;padding:12px 14px;font:600 14px system-ui;cursor:pointer}
+.primary{background:var(--accent);color:#071426}.secondary{background:#24364d;color:var(--txt);border:1px solid #344b67}.action-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.action{background:#1b2b40;border:1px solid #30445e;color:var(--txt);text-align:left;min-height:86px;padding:14px}.action:active{transform:scale(.985)}.action strong{display:block;font-size:14px}.action small{display:block;color:var(--muted);font-weight:400;margin-top:5px}
+.status{display:flex;justify-content:space-between;gap:12px;align-items:center}.status strong{font-size:14px}.status span{font-size:12px;color:var(--muted)}
+.notice{font-size:12px;line-height:1.5;color:var(--muted);margin-top:10px}.hidden{display:none!important}
+.job{border-top:1px solid var(--line);padding:12px 0}.job:first-child{border-top:0}.jobhead{display:flex;justify-content:space-between;gap:10px}.jobname{font-weight:600;font-size:14px}.tag{font-size:11px;text-transform:uppercase;color:var(--amber)}.tag.completed{color:var(--green)}.tag.failed{color:var(--red)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#09111d;border:1px solid var(--line);border-radius:10px;padding:11px;font-size:12px;color:#d5e5f8;margin:9px 0 0}
+.error{color:var(--red);font-size:13px;margin-top:9px}.foot{text-align:center;color:#71849d;font-size:11px;margin-top:24px}
+@media(max-width:380px){.action-grid{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body><main>
+<div class="top"><div><h1>📱 Termux Bridge</h1><div class="sub">Your Android phone · approved actions only</div></div><div class="pill"><i class="dot" id="dot"></i><span id="connection">Not connected</span></div></div>
+
+<section class="card" id="loginCard">
+<h2>Connect to your bridge</h2>
+<label for="apiKey">Bridge API key</label>
+<input id="apiKey" type="password" autocomplete="off" placeholder="Paste your BRIDGE_API_KEY">
+<div class="row" style="margin-top:10px"><button class="primary" id="connectBtn">Connect securely</button><button class="secondary" id="clearBtn">Clear</button></div>
+<div class="notice">Your key is kept only in this browser tab's session storage and is sent over HTTPS. Never share it or put it in a screenshot.</div>
+<div class="error" id="loginError"></div>
+</section>
+
+<section class="card hidden" id="controls">
+<div class="status"><h2>Device actions</h2><span>Only 4 allowlisted actions</span></div>
+<div class="action-grid">
+<button class="action" data-action="battery_status"><strong>🔋 Battery status</strong><small>Charge, health and plug state</small></button>
+<button class="action" data-action="device_time"><strong>🕒 Device time</strong><small>Read phone's local time</small></button>
+<button class="action" data-action="storage_summary"><strong>💾 Storage summary</strong><small>Termux home storage usage</small></button>
+<button class="action" data-action="notify_test"><strong>🔔 Test notification</strong><small>Send a test notification to phone</small></button>
+</div>
+<div class="notice">Tap an action once. Keep the Termux agent running on your phone while it executes.</div>
+</section>
+
+<section class="card hidden" id="jobsCard"><div class="status"><h2>Recent commands</h2><button class="secondary" id="disconnectBtn" style="padding:8px 11px;font-size:12px">Disconnect</button></div><div id="jobs"><div class="muted">No commands yet.</div></div></section>
+<div class="foot">Private bridge dashboard · No arbitrary shell commands · HTTPS</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let key=sessionStorage.getItem('bridgeKey')||'';
+let active=false, timer=null, jobs=[];
+const names={battery_status:'Battery status',device_time:'Device time',storage_summary:'Storage summary',notify_test:'Test notification'};
+function setConnection(ok,msg){$('dot').style.background=ok?'#42d392':'#ff7474';$('connection').textContent=msg}
+function headers(){return {'Content-Type':'application/json','X-Bridge-Key':key}}
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{...headers(),...(opts.headers||{})}});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.detail||`HTTP ${r.status}`);return data}
+async function connect(candidate){
+ key=candidate; $('loginError').textContent='';
+ try{await api('/v1/auth-check',{method:'GET'}); 
+ sessionStorage.setItem('bridgeKey',key); active=true;
+ $('loginCard').classList.add('hidden');$('controls').classList.remove('hidden');$('jobsCard').classList.remove('hidden');
+ setConnection(true,'Bridge reachable'); startRefresh();
+ }catch(e){$('loginError').textContent=e.message;setConnection(false,'Connection failed')}
+}
+$('connectBtn').onclick=()=>{const v=$('apiKey').value.trim();if(!v){$('loginError').textContent='Enter your bridge API key.';return}connect(v)};
+$('clearBtn').onclick=()=>{$('apiKey').value='';sessionStorage.removeItem('bridgeKey');key=''};
+$('disconnectBtn').onclick=()=>{active=false;clearInterval(timer);sessionStorage.removeItem('bridgeKey');key='';jobs=[];$('controls').classList.add('hidden');$('jobsCard').classList.add('hidden');$('loginCard').classList.remove('hidden');$('apiKey').value='';setConnection(false,'Disconnected')};
+async function launch(action){
+ try{const data=await api('/v1/jobs',{method:'POST',body:JSON.stringify({action})});jobs.unshift({id:data.job_id,action,status:'queued',result:null});render();pollOne(data.job_id)}
+ catch(e){alert('Could not queue action: '+e.message);if(e.message.includes('Invalid')){$('disconnectBtn').click()}}
+}
+document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>launch(b.dataset.action));
+async function pollOne(id){
+ for(let i=0;i<45&&active;i++){
+  await new Promise(r=>setTimeout(r,1800));
+  try{const j=await api('/v1/jobs/'+encodeURIComponent(id));const item=jobs.find(x=>x.id===id);if(item){Object.assign(item,j);render()}
+   if(j.status==='completed'||j.status==='failed')return;
+  }catch(e){const item=jobs.find(x=>x.id===id);if(item){item.status='failed';item.result=e.message;render()}return}
+ }
+}
+function startRefresh(){clearInterval(timer);timer=setInterval(()=>{if(active)setConnection(true,'Connected')},5000)}
+function render(){
+ $('jobs').innerHTML='';
+ if(!jobs.length){$('jobs').innerHTML='<div class="muted">No commands yet.</div>';return}
+ jobs.slice(0,12).forEach(j=>{
+  const d=document.createElement('div');d.className='job';
+  const h=document.createElement('div');h.className='jobhead';
+  const n=document.createElement('div');n.className='jobname';n.textContent=names[j.action]||j.action;
+  const s=document.createElement('div');s.className='tag '+(j.status||'');s.textContent=j.status||'queued';
+  h.append(n,s);d.append(h);
+  if(j.result){const p=document.createElement('pre');let out=j.result;try{out=JSON.stringify(JSON.parse(out),null,2)}catch{}p.textContent=out;d.append(p)}
+  $('jobs').append(d);
+ });
+}
+if(key){$('apiKey').value=key;connect(key)}
+</script></body></html>

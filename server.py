@@ -1,13 +1,16 @@
 import os, sqlite3, time, uuid
 from contextlib import contextmanager
+from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 BRIDGE_API_KEY = os.environ.get("BRIDGE_API_KEY", "")
 DEVICE_TOKEN = os.environ.get("DEVICE_TOKEN", "")
 DB_PATH = os.environ.get("DB_PATH", "bridge.db")
+DASHBOARD_FILE = Path(__file__).with_name("dashboard.html")
 
-app = FastAPI(title="ChatGPT Termux Bridge", version="0.1.0",
+app = FastAPI(title="ChatGPT Termux Bridge", version="0.2.0",
               description="Allowlisted command relay. No arbitrary shell execution.")
 
 def require_config():
@@ -17,7 +20,7 @@ def require_config():
 def auth_chat(x_bridge_key: str | None):
     require_config()
     if not x_bridge_key or x_bridge_key != BRIDGE_API_KEY:
-        raise HTTPException(401, "Invalid ChatGPT bridge key")
+        raise HTTPException(401, "Invalid bridge key")
 
 def auth_device(x_device_token: str | None):
     require_config()
@@ -45,12 +48,24 @@ def init_db():
 def startup():
     init_db()
 
+@app.get("/")
+@app.get("/dashboard")
+def dashboard():
+    if not DASHBOARD_FILE.exists():
+        raise HTTPException(404, "Dashboard file is missing")
+    return FileResponse(DASHBOARD_FILE, media_type="text/html")
+
 class JobRequest(BaseModel):
     action: str = Field(..., pattern="^(battery_status|device_time|storage_summary|notify_test)$")
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "chatgpt-termux-bridge", "version": "0.1.0"}
+    return {"status": "ok", "service": "chatgpt-termux-bridge", "version": "0.2.0"}
+
+@app.get("/v1/auth-check")
+def auth_check(x_bridge_key: str | None = Header(default=None)):
+    auth_chat(x_bridge_key)
+    return {"authenticated": True}
 
 @app.post("/v1/jobs")
 def create_job(body: JobRequest, x_bridge_key: str | None = Header(default=None)):
