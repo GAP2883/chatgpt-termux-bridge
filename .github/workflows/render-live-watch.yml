@@ -1,0 +1,107 @@
+name: Watch Render deployment and verify Android bridge
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-live-watch
+  cancel-in-progress: false
+
+jobs:
+  wait-for-render-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Wait for this commit to become live on Render
+        id: deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE_ID: srv-dcholf8u01pc73bq2u20
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          python - <<'PY'
+          import json, os, sys, time, urllib.request, urllib.error
+          key = os.environ.get("RENDER_API_KEY", "")
+          if not key:
+              print("Missing repository secret RENDER_API_KEY", file=sys.stderr)
+              sys.exit(1)
+          url = "https://api.render.com/v1/services/" + os.environ["SERVICE_ID"] + "/deploys?limit=10"
+          deadline = time.time() + 45 * 60
+          expected = os.environ["EXPECTED_SHA"]
+          while time.time() < deadline:
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      rows = json.load(r)
+              except Exception as e:
+                  print("Render API check failed:", str(e), flush=True)
+                  time.sleep(60)
+                  continue
+              found = None
+              for row in rows:
+                  deploy = row.get("deploy", row)
+                  commit = deploy.get("commit", {}) or {}
+                  sha = commit.get("id") or deploy.get("commitId") or deploy.get("commit_id")
+                  if sha == expected:
+                      found = deploy
+                      break
+              if found:
+                  status = found.get("status", "unknown")
+                  print("Target deployment status:", status, "commit:", expected, flush=True)
+                  if status == "live":
+                      with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                          f.write("live=true\n")
+                      sys.exit(0)
+                  if status in ("build_failed", "canceled", "deactivated"):
+                      print("Render deployment ended without going live.", file=sys.stderr)
+                      sys.exit(1)
+              else:
+                  print("Waiting for Render to register commit", expected, flush=True)
+              time.sleep(60)
+          print("Timed out waiting for Render deployment to become live.", file=sys.stderr)
+          sys.exit(1)
+          PY
+
+      - name: Pull latest bridge code on Android
+        if: steps.deploy.outputs.live == 'true'
+        env:
+          BRIDGE_API_KEY: ${{ secrets.BRIDGE_API_KEY }}
+          BRIDGE_URL: https://chatgpt-termux-bridge-hyil.onrender.com
+        run: |
+          python - <<'PY'
+          import json, os, sys, time, urllib.request
+          base = os.environ["BRIDGE_URL"]
+          key = os.environ.get("BRIDGE_API_KEY", "")
+          if not key:
+              raise SystemExit("Missing repository secret BRIDGE_API_KEY")
+          def action(name):
+              data = json.dumps({"action": name}).encode()
+              req = urllib.request.Request(base + "/v1/jobs", data=data, method="POST",
+                  headers={"Content-Type":"application/json", "X-Bridge-Key":key})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  job = json.load(r)
+              jid = job["job_id"]
+              deadline = time.time() + 180
+              while time.time() < deadline:
+                  req = urllib.request.Request(base + "/v1/jobs/" + jid,
+                      headers={"X-Bridge-Key":key})
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      result = json.load(r)
+                  if result["status"] in ("completed", "failed"):
+                      print(name, "=>", result["status"], result.get("result",""), flush=True)
+                      if result["status"] != "completed":
+                          raise SystemExit("Phone action failed: " + name)
+                      return result.get("result","")
+                  time.sleep(5)
+              raise SystemExit("Timed out waiting for phone action: " + name)
+          action("run_shell_command:git pull origin master")
+          action("run_shell_command:bridge_supervisor restart")
+          action("octop_chat_test")
+          PY
