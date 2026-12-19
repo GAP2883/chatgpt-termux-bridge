@@ -171,6 +171,36 @@ cd /root/Octop-Android
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop init help failed")[-2500:])
         return result.stdout[-2500:]
+    if action == "octop_chat_test":
+        # Read-only discovery phase: identify Octop's documented local chat API
+        # before sending any prompt. No credentials or request bodies are printed.
+        inspect_script = """python - <<'PY'
+import json, urllib.request
+url = "http://127.0.0.1:8088/openapi.json"
+try:
+    with urllib.request.urlopen(url, timeout=8) as response:
+        spec = json.load(response)
+    matches = []
+    for path, methods in spec.get("paths", {}).items():
+        if any(word in path.lower() for word in ("chat", "message", "conversation")):
+            for method, detail in methods.items():
+                if method.lower() in ("get", "post"):
+                    matches.append({"path": path, "method": method.upper(),
+                                    "operationId": detail.get("operationId"),
+                                    "summary": detail.get("summary"),
+                                    "requestBody": detail.get("requestBody", {})})
+    print(json.dumps({"openapi": spec.get("openapi"), "chat_routes": matches[:20]}, ensure_ascii=False))
+except Exception as exc:
+    print("OpenAPI inspection unavailable:", type(exc).__name__, str(exc)[:300])
+PY
+"""
+        result = subprocess.run(
+            ["proot-distro", "login", "debian", "--", "bash", "-lc", inspect_script],
+            capture_output=True, text=True, timeout=30
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "Octop chat API inspection failed")[-1500:])
+        return result.stdout[:3500] or "No chat API routes found."
     raise ValueError("Action is not allowlisted")
 
 def main():
