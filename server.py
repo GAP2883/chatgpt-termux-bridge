@@ -123,6 +123,12 @@ async def octop_setup() -> str:
 
 
 @mcp.tool()
+async def octop_init_help() -> str:
+    """Show the supported Octop initialization options on the paired phone."""
+    return await request_device_action("octop_init_help", timeout=120)
+
+
+@mcp.tool()
 async def run_shell_command(command: str) -> str:
     """Run an approved read-only shell command on the paired Termux phone. Supported commands: pwd, ls, date, uname, whoami, df, du, and the exact read-only commands 'git diff -- agent.py' and 'git stash show -p stash@{0}', plus the exact update command 'git pull origin master'. No shell operators, scripts, or destructive commands; only three exact Freefall source-inspection commands are additionally allowed."""
     import shlex
@@ -166,7 +172,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test"]) -> 
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|run_shell_command:.{1,500})$")
+    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|run_shell_command:.{1,500})$")
 
 @app.get("/health")
 def health():
