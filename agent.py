@@ -172,7 +172,7 @@ PY
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2500:])
-        return result.stdout[-6500:] or "(no matching provider implementation lines found)"
+        return result.stdout[-3800:] or "(no matching provider implementation lines found)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
