@@ -117,12 +117,12 @@ async def device_time() -> str:
 
 
 @mcp.tool()
-@mcp.tool()
 async def octop_setup() -> str:
     """Install the pinned Octop v1.0.3b12 release in Debian PRoot on the paired phone. Uses a fixed installation procedure; does not accept shell commands or modify Freefall."""
     return await request_device_action("octop_setup", timeout=2400)
 
 
+@mcp.tool()
 async def run_shell_command(command: str) -> str:
     """Run an approved read-only shell command on the paired Termux phone. Supported commands: pwd, ls, date, uname, whoami, df, du, and the exact read-only commands 'git diff -- agent.py' and 'git stash show -p stash@{0}', plus the exact update command 'git pull origin master'. No shell operators, scripts, or destructive commands; only three exact Freefall source-inspection commands are additionally allowed."""
     import shlex
