@@ -249,6 +249,10 @@ def get_job(job_id: str, x_bridge_key: str | None = Header(default=None)):
         raise HTTPException(404, "Job not found")
     return dict(row)
 
+class SupervisorJobResult(BaseModel):
+    status: str = Field(..., pattern="^(completed|failed)$")
+    result: str = Field("", max_length=4000)
+
 @app.get("/supervisor/next")
 def supervisor_next(x_device_token: str | None = Header(default=None)):
     auth_device(x_device_token)
@@ -261,7 +265,7 @@ def supervisor_next(x_device_token: str | None = Header(default=None)):
     return {"job": {"id": row["id"], "action": row["action"]}}
 
 @app.post("/supervisor/jobs/{job_id}/result")
-def finish_supervisor_job(job_id: str, body: dict, x_device_token: str | None = Header(default=None)):
+def finish_supervisor_job(job_id: str, body: SupervisorJobResult, x_device_token: str | None = Header(default=None)):
     auth_device(x_device_token)
     with db() as con:
         cur = con.execute("UPDATE supervisor_jobs SET status=?, result=?, updated=? WHERE id=? AND status='running'",
