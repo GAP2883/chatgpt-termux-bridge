@@ -137,14 +137,14 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
     if action == "octop_provider_diagnostic":
         diagnostic_script = """set +e
 PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
-for f in cli/support/embedded_ops.py cli/support/offline_ops.py; do
-  echo "===== $f ====="
-  sed -n '1,260p' "$PKG/$f" 2>/dev/null
+for f in infra/agents/providers/probe.py infra/agents/providers/openai.py infra/agents/providers/__init__.py; do
+  if [ -f "$PKG/$f" ]; then
+    echo "===== $f ====="
+    sed -n '1,260p' "$PKG/$f"
+  fi
 done
-echo '===== probe implementation references ====='
-grep -R -n -E 'def probe_provider|probe_provider|AsyncOpenAI|chat\.completions|base_url' "$PKG/cli/support" "$PKG/infra" 2>/dev/null | head -50
-echo '===== likely implementation paths ====='
-find "$PKG" -maxdepth 6 -type f -name '*.py' | grep -Ei '/(llm|model|provider|client|completion|embedded_ops)' | head -35
+echo '===== provider module files ====='
+find "$PKG/infra/agents/providers" -maxdepth 2 -type f -name '*.py' 2>/dev/null | sort
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
@@ -152,7 +152,7 @@ find "$PKG" -maxdepth 6 -type f -name '*.py' | grep -Ei '/(llm|model|provider|cl
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2000:])
-        return result.stdout[:3700] or "(provider source files not found)"
+        return result.stdout[:3700] or "(provider implementation files not found)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
