@@ -135,7 +135,12 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
             raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
     if action == "octop_provider_diagnostic":
-        diagnostic_script = """grep -RniE 'provider.*test|chat/completions|base_url|AsyncOpenAI' /root/Octop-Android/.venv/lib/python3.12/site-packages/octop/ --include='*.py' | head -70
+        diagnostic_script = """set -o pipefail
+PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
+echo '=== OpenAI client and chat completion call sites ==='
+grep -RniE 'AsyncOpenAI|OpenAI\\(|chat\\.completions|/chat/completions|provider_test|test_provider' "$PKG" --include='*.py' | head -100 || true
+echo '=== Provider CLI command implementation ==='
+grep -RniE 'def .*provider|provider.*test|test.*provider' "$PKG" --include='*.py' | head -100 || true
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
