@@ -148,7 +148,7 @@ with open_cli_services() as svc:
     else:
         print("Provider:", row.name, "| kind:", row.kind, "| base URL:", row.base_url)
         print("Model IDs:", [m.get("id") for m in row.get_models() if isinstance(m, dict)])
-        result = asyncio.run(probe_provider_row(row, model_id="gemini-2.5-flash", locale=resolve_cli_locale()))
+        result = asyncio.run(probe_provider_row(row, model_id="gemini-3-flash-preview", locale=resolve_cli_locale()))
         print("Probe result:", json.dumps(result, ensure_ascii=False))
 PY
 """
