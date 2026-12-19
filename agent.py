@@ -136,23 +136,29 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
     if action == "octop_provider_diagnostic":
         diagnostic_script = """set +e
-SITE=/root/Octop-Android/.venv/lib/python3.12/site-packages
-PKG=$SITE/octop
-echo '===== probe chat request and error path ====='
-sed -n '60,230p' "$PKG/infra/agents/providers/probe.py"
-echo '===== model factory locations ====='
-find "$SITE" -path '*octop_harness*' -type f -name '*.py' | grep -E '/(llm/factory|llm/.*openai|llm/.*chat)' | head -20
-for f in "$SITE"/octop_harness/llm/factory.py "$SITE"/octop_harness/llm/openai.py; do
-  if [ -f "$f" ]; then echo "===== $f ====="; sed -n '1,220p' "$f"; fi
-done
+cd /root/Octop-Android
+/root/Octop-Android/.venv/bin/python - <<'PY'
+import asyncio, json
+from octop.cli.support.db import open_cli_services, resolve_cli_locale
+from octop.infra.agents.providers.probe import probe_provider_row
+with open_cli_services() as svc:
+    row = svc.provider_repo.get(1)
+    if row is None:
+        print("Provider 1 not found")
+    else:
+        print("Provider:", row.name, "| kind:", row.kind, "| base URL:", row.base_url)
+        print("Model IDs:", [m.get("id") for m in row.get_models() if isinstance(m, dict)])
+        result = asyncio.run(probe_provider_row(row, model_id="gemini-2.5-flash", locale=resolve_cli_locale()))
+        print("Probe result:", json.dumps(result, ensure_ascii=False))
+PY
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
-            capture_output=True, text=True, timeout=60
+            capture_output=True, text=True, timeout=90
         )
         if result.returncode != 0:
-            raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2000:])
-        return result.stdout[:3700] or "(provider request implementation unavailable)"
+            raise RuntimeError((result.stderr or result.stdout or "Octop probe diagnostic failed")[-2000:])
+        return result.stdout[:3700] or "(probe returned no output)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
