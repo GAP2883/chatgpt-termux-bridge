@@ -204,8 +204,8 @@ try:
     import re, octop
     package_root = Path(octop.__file__).resolve().parent
     for relpath, ranges in {
-        "api/routers/chat/models.py": [(91, 125)],
-        "api/routers/chat/ws.py": [(287, 315)]
+        "api/routers/chat/models.py": [(91, 155)],
+        "api/routers/chat/ws.py": [(1, 145), (240, 330)]
     }.items():
         target = package_root / relpath
         if target.exists():
@@ -228,7 +228,7 @@ try:
             if ("RouterSpec(" in line or "include_router(" in line or
                 re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line)):
                 route_hits.append(f"{rel}:{number}: {line.strip()[:220]}")
-    print("chat_route_declarations:", route_hits[:12] or "none found")
+    print("chat_route_declarations:", route_hits[:30] or "none found")
     print("octop_package:", str(package_root))
 except Exception as exc:
     print("route_scan_error:", type(exc).__name__, str(exc)[:180])
@@ -253,7 +253,7 @@ PY
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop server diagnostic failed")[-1800:])
-        return result.stdout[:3500] or "(diagnostic returned no output)"
+        return result.stdout[:6000] or "(diagnostic returned no output)"
     raise ValueError("Action is not allowlisted")
 
 def main():
