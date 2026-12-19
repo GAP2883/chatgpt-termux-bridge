@@ -135,22 +135,44 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
             raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
     if action == "octop_provider_diagnostic":
-        diagnostic_script = """set -e
-PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
-echo '=== Installed Octop package layout ==='
-find "$PKG" -maxdepth 3 -type f -name '*.py' | grep -Ei 'model|provider|llm|client|adapter' | head -100
-echo '=== Provider and model request code references ==='
-grep -RniE 'AsyncOpenAI|OpenAI|chat\\.completions|completions\\.create|generativelanguage|api_key|base_url' "$PKG" --include='*.py' | head -120 || true
-echo '=== CLI provider test command source ==='
-grep -RniE 'provider test|test_provider|provider_test' /root/Octop-Android/.venv/lib/python3.12/site-packages --include='*.py' | grep -v '/auth/' | head -80 || true
+        diagnostic_script = """python - <<'PY'
+import os
+root = "/root/Octop-Android/.venv/lib/python3.12/site-packages/octop"
+terms = ("AsyncOpenAI", "chat.completions", "completions.create", "base_url", "provider_test", "def test")
+matches = []
+for current, dirs, files in os.walk(root):
+    depth = current[len(root):].count(os.sep)
+    dirs[:] = [d for d in dirs if d not in {"__pycache__", "tests", "migrations"}]
+    if depth > 5:
+        dirs[:] = []
+        continue
+    for name in files:
+        if not name.endswith(".py"):
+            continue
+        path = os.path.join(current, name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                for number, line in enumerate(f, 1):
+                    if any(term in line for term in terms):
+                        matches.append(f"{path}:{number}:{line.rstrip()}")
+                        if len(matches) >= 100:
+                            break
+        except (OSError, UnicodeError):
+            pass
+        if len(matches) >= 100:
+            break
+    if len(matches) >= 100:
+        break
+print("\\n".join(matches) if matches else "No matching provider implementation lines found.")
+PY
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
-            capture_output=True, text=True, timeout=120
+            capture_output=True, text=True, timeout=60
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2500:])
-        return result.stdout[-7000:] or "(no matching provider implementation lines found)"
+        return result.stdout[-6500:] or "(no matching provider implementation lines found)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
