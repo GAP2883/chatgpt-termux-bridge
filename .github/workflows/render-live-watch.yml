@@ -121,5 +121,5 @@ jobs:
               time.sleep(5)
           else:
               raise SystemExit("Timed out waiting for supervisor restart")
-          action("octop_chat_test")
+          action("octop_http_probe")
           PY
