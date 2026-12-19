@@ -189,14 +189,14 @@ except Exception as exc:
 try:
     p = subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True, timeout=5)
     lines = [x.strip() for x in p.stdout.splitlines() if "/.venv/bin/octop run" in x.lower() or "uvicorn" in x.lower()]
-    print("server_processes:", [x[:220] for x in lines[:5]] or "none")
+    print("server_processes:", [x.split()[0] for x in lines[:5]] or "none")
 except Exception as exc:
     print("process_check_error:", type(exc).__name__)
 try:
     p = subprocess.run(["/root/Octop-Android/.venv/bin/octop", "service", "status"],
                        capture_output=True, text=True, timeout=15)
     print("service_status_exit:", p.returncode)
-    print("service_status:", (p.stdout + p.stderr).strip()[:1200] or "(no output)")
+    print("service_status:", (p.stdout + p.stderr).strip()[-350:] or "(no output)")
 except Exception as exc:
     print("service_status_error:", type(exc).__name__, str(exc)[:200])
 # Discover actual FastAPI route declarations from the installed Octop package.
@@ -204,8 +204,8 @@ try:
     import re, octop
     package_root = Path(octop.__file__).resolve().parent
     for relpath, ranges in {
-        "api/routers/chat/models.py": [(8, 60)],
-        "api/routers/chat/ws.py": [(287, 305)]
+        "api/routers/chat/models.py": [(50, 115)],
+        "api/routers/chat/ws.py": [(287, 315)]
     }.items():
         target = package_root / relpath
         if target.exists():
