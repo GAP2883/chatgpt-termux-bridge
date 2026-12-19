@@ -203,6 +203,18 @@ except Exception as exc:
 try:
     import re, octop
     package_root = Path(octop.__file__).resolve().parent
+    for relpath, ranges in {
+        "api/routers/chat/routes.py": [(295, 350)],
+        "api/routers/chat/__init__.py": [(1, 25)],
+        "api/app.py": [(165, 195)]
+    }.items():
+        target = package_root / relpath
+        if target.exists():
+            lines = target.read_text(encoding="utf-8").splitlines()
+            for first, last in ranges:
+                print("SOURCE", relpath, first, last)
+                for idx in range(first - 1, min(last, len(lines))):
+                    print(f"{idx+1}: {lines[idx][:180]}")
     route_hits = []
     scan_root = package_root / "api"
     for source in scan_root.rglob("*.py"):
@@ -218,18 +230,6 @@ try:
                 re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line)):
                 route_hits.append(f"{rel}:{number}: {line.strip()[:220]}")
     print("chat_route_declarations:", route_hits[:55] or "none found")
-    for relpath, ranges in {
-        "api/routers/chat/routes.py": [(280, 355)],
-        "api/routers/chat/__init__.py": [(1, 35)],
-        "api/app.py": [(155, 205)]
-    }.items():
-        target = package_root / relpath
-        if target.exists():
-            lines = target.read_text(encoding="utf-8").splitlines()
-            for first, last in ranges:
-                print("SOURCE", relpath, first, last)
-                for idx in range(first - 1, min(last, len(lines))):
-                    print(f"{idx+1}: {lines[idx][:220]}")
     print("octop_package:", str(package_root))
 except Exception as exc:
     print("route_scan_error:", type(exc).__name__, str(exc)[:180])
