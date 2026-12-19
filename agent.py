@@ -135,37 +135,14 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
             raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
     if action == "octop_provider_diagnostic":
-        diagnostic_script = """python - <<'PY'
-import os
-root = "/root/Octop-Android/.venv/lib/python3.12/site-packages/octop"
-candidates = []
-for current, dirs, files in os.walk(root):
-    dirs[:] = [d for d in dirs if d not in {"__pycache__", "tests", "migrations"}]
-    for name in files:
-        if name.endswith(".py"):
-            path = os.path.join(current, name)
-            rel = os.path.relpath(path, root)
-            low = rel.lower()
-            if any(x in low for x in ("provider", "model", "llm", "completion", "chat", "cli")):
-                candidates.append(path)
-print("=== Relevant source files ===")
-for path in sorted(candidates)[:45]:
-    print(os.path.relpath(path, root))
-print("=== Matching implementation lines ===")
-terms = ("AsyncOpenAI", "OpenAI(", "chat.completions", "completions.create", "base_url", "def test", "provider test", "api_key")
-shown = 0
-for path in sorted(candidates):
-    try:
-        with open(path, encoding="utf-8") as f:
-            for n, line in enumerate(f, 1):
-                if any(t in line for t in terms):
-                    print(f"{os.path.relpath(path, root)}:{n}:{line.rstrip()}")
-                    shown += 1
-                    if shown >= 65:
-                        raise SystemExit
-    except (OSError, UnicodeError):
-        pass
-PY
+        diagnostic_script = """set +e
+PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
+for f in cli/commands/provider.py cli/commands/models.py api/routers/providers.py; do
+  echo "===== $f ====="
+  sed -n '1,240p' "$PKG/$f" 2>/dev/null
+done
+echo '===== LLM-related module paths ====='
+find "$PKG" -maxdepth 5 -type f -name '*.py' | grep -Ei '/(llm|model|provider|client|completion)' | head -65
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
@@ -173,7 +150,7 @@ PY
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2000:])
-        return result.stdout[:3700] or "(no matching provider implementation lines found)"
+        return result.stdout[:3700] or "(provider source files not found)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
