@@ -199,6 +199,28 @@ try:
     print("service_status:", (p.stdout + p.stderr).strip()[:1200] or "(no output)")
 except Exception as exc:
     print("service_status_error:", type(exc).__name__, str(exc)[:200])
+# Discover actual FastAPI route declarations from the installed Octop package.
+try:
+    import re, octop
+    package_root = Path(octop.__file__).resolve().parent
+    route_hits = []
+    patterns = (r"@\\w+\\.(?:get|post|put|patch|delete)\\(", r"add_api_route\\(", r"include_router\\(", r"APIRouter\\(")
+    for source in package_root.rglob("*.py"):
+        try:
+            source_lines = source.read_text(encoding="utf-8").splitlines()
+        except Exception:
+            continue
+        for number, line in enumerate(source_lines, 1):
+            if any(re.search(pattern, line) for pattern in patterns):
+                route_hits.append(f"{source.relative_to(package_root)}:{number}: {line.strip()[:180]}")
+                if len(route_hits) >= 100:
+                    break
+        if len(route_hits) >= 100:
+            break
+    print("octop_package:", str(package_root))
+    print("route_declarations:", route_hits or "none found")
+except Exception as exc:
+    print("route_scan_error:", type(exc).__name__, str(exc)[:180])
 for path in ("/health", "/", "/openapi.json", "/api/openapi.json", "/api/docs"):
     try:
         req = urllib.request.Request("http://127.0.0.1:8088" + path)
