@@ -204,7 +204,7 @@ try:
     import re, octop
     package_root = Path(octop.__file__).resolve().parent
     for relpath, ranges in {
-        "api/routers/chat/ws.py": [(108, 210)],
+        "api/routers/chat/ws.py": [(160, 205)],
         "api/routers/chat/routes.py": [(210, 305)],
         "api/app.py": [(180, 235)]
     }.items():
