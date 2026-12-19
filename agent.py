@@ -172,35 +172,55 @@ cd /root/Octop-Android
             raise RuntimeError((result.stderr or result.stdout or "Octop init help failed")[-2500:])
         return result.stdout[-2500:]
     if action == "octop_chat_test":
-        # Read-only discovery phase: identify Octop's documented local chat API
-        # before sending any prompt. No credentials or request bodies are printed.
+        # Read-only Octop server diagnosis. Reports process state, service status,
+        # config flag (never secrets), and HTTP status/headers for local endpoints.
         inspect_script = """python - <<'PY'
-import json, urllib.request
-url = "http://127.0.0.1:8088/openapi.json"
+import json, urllib.request, urllib.error, subprocess, os
+from pathlib import Path
+home = Path("/root/.octop")
+cfg_path = home / "config.json"
 try:
-    with urllib.request.urlopen(url, timeout=8) as response:
-        spec = json.load(response)
-    matches = []
-    for path, methods in spec.get("paths", {}).items():
-        if any(word in path.lower() for word in ("chat", "message", "conversation")):
-            for method, detail in methods.items():
-                if method.lower() in ("get", "post"):
-                    matches.append({"path": path, "method": method.upper(),
-                                    "operationId": detail.get("operationId"),
-                                    "summary": detail.get("summary"),
-                                    "requestBody": detail.get("requestBody", {})})
-    print(json.dumps({"openapi": spec.get("openapi"), "chat_routes": matches[:20]}, ensure_ascii=False))
+    cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
+    print("config_exists:", cfg_path.exists())
+    print("enable_api_docs:", cfg.get("enable_api_docs", "(unset/default)"))
+    print("configured_port:", cfg.get("port", 8088))
 except Exception as exc:
-    print("OpenAPI inspection unavailable:", type(exc).__name__, str(exc)[:300])
+    print("config_read_error:", type(exc).__name__)
+try:
+    p = subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True, timeout=5)
+    lines = [x.strip() for x in p.stdout.splitlines() if "octop" in x.lower() or "uvicorn" in x.lower()]
+    print("server_processes:", lines[:8] or "none")
+except Exception as exc:
+    print("process_check_error:", type(exc).__name__)
+try:
+    p = subprocess.run(["/root/Octop-Android/.venv/bin/octop", "service", "status"],
+                       capture_output=True, text=True, timeout=15)
+    print("service_status_exit:", p.returncode)
+    print("service_status:", (p.stdout + p.stderr).strip()[:1200] or "(no output)")
+except Exception as exc:
+    print("service_status_error:", type(exc).__name__, str(exc)[:200])
+for path in ("/health", "/", "/openapi.json", "/api/openapi.json", "/api/docs"):
+    try:
+        req = urllib.request.Request("http://127.0.0.1:8088" + path)
+        with urllib.request.urlopen(req, timeout=4) as r:
+            body = r.read(300)
+            print("http", path, "status", r.status, "type", r.headers.get("Content-Type"),
+                  "length", r.headers.get("Content-Length"), "sample", repr(body[:120]))
+    except urllib.error.HTTPError as exc:
+        body = exc.read(300)
+        print("http", path, "status", exc.code, "type", exc.headers.get("Content-Type"),
+              "length", exc.headers.get("Content-Length"), "sample", repr(body[:120]))
+    except Exception as exc:
+        print("http", path, "error", type(exc).__name__, str(exc)[:180])
 PY
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", inspect_script],
-            capture_output=True, text=True, timeout=30
+            capture_output=True, text=True, timeout=60
         )
         if result.returncode != 0:
-            raise RuntimeError((result.stderr or result.stdout or "Octop chat API inspection failed")[-1500:])
-        return result.stdout[:3500] or "No chat API routes found."
+            raise RuntimeError((result.stderr or result.stdout or "Octop server diagnostic failed")[-1800:])
+        return result.stdout[:3500] or "(diagnostic returned no output)"
     raise ValueError("Action is not allowlisted")
 
 def main():
