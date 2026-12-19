@@ -119,7 +119,9 @@ curl -LsSf https://astral.sh/uv/install.sh -o /tmp/uv-install.sh
 sh /tmp/uv-install.sh
 export PATH="/root/.local/bin:$PATH"
 uv python install 3.12
-uv venv /root/Octop-Android/.venv --python 3.12
+if [ ! -x /root/Octop-Android/.venv/bin/python ]; then
+  uv venv /root/Octop-Android/.venv --python 3.12
+fi
 uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
 /root/Octop-Android/.venv/bin/octop --help
 """
