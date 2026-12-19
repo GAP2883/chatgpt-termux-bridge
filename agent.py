@@ -172,88 +172,47 @@ cd /root/Octop-Android
             raise RuntimeError((result.stderr or result.stdout or "Octop init help failed")[-2500:])
         return result.stdout[-2500:]
     if action == "octop_chat_test":
-        # Read-only Octop server diagnosis. Reports process state, service status,
-        # config flag (never secrets), and HTTP status/headers for local endpoints.
-        inspect_script = """/root/Octop-Android/.venv/bin/python - <<'PY'
-import json, urllib.request, urllib.error, subprocess, os
+        # Narrow, bounded read-only inspection of Octop's chat WebSocket implementation.
+        inspect_script = """set -e
+cd /root/Octop-Android
+/root/Octop-Android/.venv/bin/python - <<'PY'
 from pathlib import Path
-home = Path("/root/.octop")
-cfg_path = home / "config.json"
-try:
-    cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
-    print("config_exists:", cfg_path.exists())
-    print("enable_api_docs:", cfg.get("enable_api_docs", "(unset/default)"))
-    print("configured_port:", cfg.get("port", 8088))
-except Exception as exc:
-    print("config_read_error:", type(exc).__name__)
-try:
-    p = subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True, timeout=5)
-    lines = [x.strip() for x in p.stdout.splitlines() if "/.venv/bin/octop run" in x.lower() or "uvicorn" in x.lower()]
-    print("server_processes:", [x.split()[0] for x in lines[:5]] or "none")
-except Exception as exc:
-    print("process_check_error:", type(exc).__name__)
-try:
-    p = subprocess.run(["/root/Octop-Android/.venv/bin/octop", "service", "status"],
-                       capture_output=True, text=True, timeout=15)
-    print("service_status_exit:", p.returncode)
-    print("service_status:", (p.stdout + p.stderr).strip()[-350:] or "(no output)")
-except Exception as exc:
-    print("service_status_error:", type(exc).__name__, str(exc)[:200])
-# Discover actual FastAPI route declarations from the installed Octop package.
-try:
-    import re, octop
-    package_root = Path(octop.__file__).resolve().parent
-    for relpath, ranges in {
-        "api/routers/chat/models.py": [(91, 155)],
-        "api/routers/chat/ws.py": [(1, 145), (240, 330)]
-    }.items():
-        target = package_root / relpath
-        if target.exists():
-            lines = target.read_text(encoding="utf-8").splitlines()
-            for first, last in ranges:
-                print("SOURCE", relpath, first, last)
-                for idx in range(first - 1, min(last, len(lines))):
-                    print(f"{idx+1}: {lines[idx][:150]}")
-    route_hits = []
-    scan_root = package_root / "api"
-    for source in scan_root.rglob("*.py"):
-        rel = str(source.relative_to(package_root)).lower()
-        if source.name != "app.py" and not any(word in rel for word in ("chat", "message", "conversation", "thread", "turn", "run")):
-            continue
-        try:
-            source_lines = source.read_text(encoding="utf-8").splitlines()
-        except Exception:
-            continue
-        for number, line in enumerate(source_lines, 1):
-            if ("RouterSpec(" in line or "include_router(" in line or
-                re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line)):
-                route_hits.append(f"{rel}:{number}: {line.strip()[:220]}")
-    print("chat_route_declarations:", route_hits[:30] or "none found")
-    print("octop_package:", str(package_root))
-except Exception as exc:
-    print("route_scan_error:", type(exc).__name__, str(exc)[:180])
-for path in ("/health", "/", "/openapi.json", "/api/openapi.json", "/api/docs"):
-    try:
-        req = urllib.request.Request("http://127.0.0.1:8088" + path)
-        with urllib.request.urlopen(req, timeout=4) as r:
-            body = r.read(300)
-            print("http", path, "status", r.status, "type", r.headers.get("Content-Type"),
-                  "length", r.headers.get("Content-Length"), "sample", repr(body[:120]))
-    except urllib.error.HTTPError as exc:
-        body = exc.read(300)
-        print("http", path, "status", exc.code, "type", exc.headers.get("Content-Type"),
-              "length", exc.headers.get("Content-Length"), "sample", repr(body[:120]))
-    except Exception as exc:
-        print("http", path, "error", type(exc).__name__, str(exc)[:180])
+import octop, re, json
+root = Path(octop.__file__).resolve().parent
+targets = {
+    "api/routers/chat/ws.py": [(1, 145), (240, 330)],
+    "api/routers/chat/models.py": [(85, 155)],
+}
+for rel, ranges in targets.items():
+    path = root / rel
+    print("\\n###", rel, "exists:", path.exists())
+    if not path.exists():
+        continue
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for first, last in ranges:
+        print(f"--- lines {first}-{last} ---")
+        for i in range(first - 1, min(last, len(lines))):
+            print(f"{i+1}: {lines[i][:180]}")
+print("\\n### chat router declarations (bounded files only)")
+for rel in ("api/routers/chat/ws.py", "api/routers/chat/__init__.py",
+            "api/routers/chat/router.py", "api/app.py"):
+    path = root / rel
+    if not path.exists():
+        continue
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for n, line in enumerate(lines, 1):
+        if re.search(r"@\\w+\\.(?:websocket|get|post|put|patch|delete)\\(|include_router\\(", line):
+            print(f"{rel}:{n}: {line.strip()[:180]}")
+print("package_root:", root)
 PY
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", inspect_script],
-            capture_output=True, text=True, timeout=60
+            capture_output=True, text=True, timeout=35
         )
         if result.returncode != 0:
-            raise RuntimeError((result.stderr or result.stdout or "Octop server diagnostic failed")[-1800:])
-        return result.stdout[:6000] or "(diagnostic returned no output)"
+            raise RuntimeError((result.stderr or result.stdout or "Octop chat inspection failed")[-1800:])
+        return result.stdout[:5200] or "(diagnostic returned no output)"
     raise ValueError("Action is not allowlisted")
 
 def main():
