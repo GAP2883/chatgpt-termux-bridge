@@ -80,7 +80,7 @@ def dashboard():
 
 
 
-async def request_device_action(action):
+async def request_device_action(action, timeout=90):
     now = time.time()
     job_id = str(uuid.uuid4())
 
@@ -90,7 +90,7 @@ async def request_device_action(action):
             (job_id, action, now, now)
         )
 
-    deadline = time.time() + 90
+    deadline = time.time() + timeout
     while time.time() < deadline:
         with db() as con:
             row = con.execute(
@@ -117,6 +117,12 @@ async def device_time() -> str:
 
 
 @mcp.tool()
+@mcp.tool()
+async def octop_setup() -> str:
+    """Install the pinned Octop v1.0.3b12 release in Debian PRoot on the paired phone. Uses a fixed installation procedure; does not accept shell commands or modify Freefall."""
+    return await request_device_action("octop_setup", timeout=2400)
+
+
 async def run_shell_command(command: str) -> str:
     """Run an approved read-only shell command on the paired Termux phone. Supported commands: pwd, ls, date, uname, whoami, df, du, and the exact read-only commands 'git diff -- agent.py' and 'git stash show -p stash@{0}', plus the exact update command 'git pull origin master'. No shell operators, scripts, or destructive commands; only three exact Freefall source-inspection commands are additionally allowed."""
     import shlex
@@ -160,7 +166,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test"]) -> 
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|run_shell_command:.{1,500})$")
+    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|run_shell_command:.{1,500})$")
 
 @app.get("/health")
 def health():
