@@ -174,7 +174,7 @@ cd /root/Octop-Android
     if action == "octop_chat_test":
         # Read-only Octop server diagnosis. Reports process state, service status,
         # config flag (never secrets), and HTTP status/headers for local endpoints.
-        inspect_script = """python - <<'PY'
+        inspect_script = """/root/Octop-Android/.venv/bin/python - <<'PY'
 import json, urllib.request, urllib.error, subprocess, os
 from pathlib import Path
 home = Path("/root/.octop")
