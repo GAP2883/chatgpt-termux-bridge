@@ -1,79 +1,86 @@
-# ChatGPT Termux Bridge — secure MVP
+# ChatGPT Termux Bridge — secure phone agent
 
-This starter project is the cloud-bridge backend and the Termux phone agent.
-It is **not an APK yet**. It establishes the secure command path first:
-
-ChatGPT Custom GPT Action -> your HTTPS relay -> Termux agent (outbound polling) -> allowlisted Termux API command.
-
-The current ChatGPT conversation cannot directly connect to a phone just because this software is installed. To use ChatGPT with the relay, deploy the server and configure a Custom GPT Action using `openapi.yaml`.
+This repository contains the HTTPS bridge server and the paired Android Termux polling agent. The phone agent uses a fixed action allowlist; it does not provide general-purpose shell execution.
 
 ## Security model
-- No arbitrary shell execution.
-- The agent only accepts named actions in `agent.py`.
-- Safe actions can run automatically.
-- Unknown / sensitive actions are rejected.
-- Separate random secrets for ChatGPT and the phone.
-- The phone agent makes outbound HTTPS requests; no inbound port on your phone.
-- Keep secrets private. Do not paste them into chats or publish them.
+- The phone agent makes outbound HTTPS requests; no inbound phone port is required.
+- ChatGPT and the phone use separate secrets: `BRIDGE_API_KEY` and `DEVICE_TOKEN`.
+- Unknown actions are rejected by the phone agent.
+- The Octop installer is a dedicated fixed action. It does not accept shell commands and does not modify the separate Freefall project.
+- Keep all secrets private. Never commit `.env`, tokens, or credentials.
 
-## 1. Create secrets
-Generate two long random values on your phone or computer:
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-Run it twice. Set:
-- `BRIDGE_API_KEY`: used by ChatGPT Action
-- `DEVICE_TOKEN`: used only by the Termux agent
+## Termux agent setup and startup
 
-## 2. Deploy the server
-Deploy this folder as a Python web service on a trusted HTTPS host.
-Build command:
-```bash
-pip install -r requirements.txt
-```
-Start command:
-```bash
-uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}
-```
-Set environment variables:
-- `BRIDGE_API_KEY` = first secret
-- `DEVICE_TOKEN` = second secret
-- `DB_PATH` = `/var/data/bridge.db` if your host provides persistent storage; otherwise `bridge.db` (ephemeral storage may lose jobs).
+Install Python and start the agent from Termux:
 
-Do not expose an HTTP-only endpoint to the public internet. Use the provider's HTTPS URL.
-
-## 3. Configure the Custom GPT Action
-In the GPT editor, add an Action and import `openapi.yaml`.
-Set the server URL to your deployed HTTPS URL.
-Configure API Key authentication using header name `X-Bridge-Key` and the `BRIDGE_API_KEY` secret.
-The action exposes only named safe operations. The current ordinary ChatGPT chat does not automatically gain this Action; use the configured Custom GPT.
-
-## 4. Set up Termux
-Install the API package and Python if needed:
 ```bash
 pkg update
 pkg install python termux-api -y
 mkdir -p ~/chatgpt-bridge
-```
-Copy `agent.py` to `~/chatgpt-bridge/agent.py`, then:
-```bash
+cd ~/chatgpt-bridge
 python -m pip install requests
-export BRIDGE_URL="https://YOUR-SERVER-HOST"
-export DEVICE_TOKEN="YOUR_DEVICE_TOKEN"
 python ~/chatgpt-bridge/agent.py
 ```
-Keep Termux running. Android battery optimization may stop background work. Do not enable unrestricted background operation unless you understand the battery/security trade-off.
 
-## Supported initial actions
-- `battery_status`: battery percentage/status
-- `device_time`: local device date/time
-- `storage_summary`: shared storage free/total summary (best effort)
-- `notify_test`: sends a fixed test notification
+**Agent startup command to use after setup:**
 
-The agent rejects all other action names. Extend the allowlist deliberately.
+```bash
+cd ~/chatgpt-bridge
+python -m pip install requests
+python ~/chatgpt-bridge/agent.py
+```
 
-## Local approval / future Android app
-This MVP does not yet include the Android companion APK or an approval UI. The next phase is an Android app that displays pairing status, pending approvals, command history, and connection health. For now, only the allowlisted read-only actions and fixed test notification can be queued.
+The agent requires the existing environment variables `BRIDGE_URL` (HTTPS URL of the deployed bridge) and `DEVICE_TOKEN`. They must already be configured in the Termux environment; do not put their values in this repository or in chat. Keep Termux running while you want the phone connected.
 
-## Important
-This is a prototype. Before production use, add rate limiting, audit log retention, persistent secret management, device revocation, TLS enforcement at the host, and operational monitoring. Never add a general-purpose `run_shell` endpoint.
+## Deploy the bridge server
+
+Build command:
+
+```bash
+pip install -r requirements.txt
+```
+
+Start command:
+
+```bash
+uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}
+```
+
+Configure these environment variables in the hosting provider:
+- `BRIDGE_API_KEY`: ChatGPT-side authentication secret
+- `DEVICE_TOKEN`: phone-agent authentication secret
+- `MCP_PATH_SECRET`: secret path segment protecting the MCP endpoint
+- `DB_PATH`: persistent database path when persistent storage is available
+
+Use HTTPS only. Do not commit secrets.
+
+## Octop Android setup
+
+The dedicated `octop_setup` action installs the pinned **Octop v1.0.3b12** release on the paired phone inside Debian PRoot (not native Termux and not Docker).
+
+- Debian project directory: `/root/Octop-Android`
+- Octop data directory: `/root/.octop`
+- Python runtime: 3.12, managed with `uv`
+- Installer creates a virtual environment at `/root/Octop-Android/.venv`
+- The installer is a fixed allowlisted action; it accepts no arbitrary command input.
+- This setup is separate from `~/Freefall-Android-Work`; Freefall files are not changed.
+
+After the bridge and phone agent are updated and running, invoke the bridge's `octop_setup` action to start installation. Installation is not considered complete until the phone agent reports success.
+
+## Allowlisted actions
+
+The phone agent currently implements:
+- `battery_status`
+- `device_time`
+- `storage_summary`
+- `notify_test`
+- `git_status`
+- `freefall_android_bootstrap` (fixed scaffold; existing files are not overwritten)
+- `octop_setup` (fixed Debian PRoot installer)
+- `run_shell_command:` followed by a narrowly allowlisted command only
+
+Do not add arbitrary shell execution or weaken the allowlist.
+
+## Operational notes
+
+Android battery optimization may stop Termux in the background. Review device battery settings if the agent disconnects. This is a prototype; retain TLS, audit job outcomes, protect secrets, and use persistent storage for the bridge database where possible.
