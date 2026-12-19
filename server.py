@@ -167,8 +167,8 @@ async def git_status() -> str:
     return await request_device_action("git_status")
 
 @mcp.tool()
-async def run_approved_task(task: Literal["storage_summary", "notify_test"]) -> str:
-    """Run one of the explicitly approved Termux tasks: storage_summary or notify_test. No arbitrary shell commands are accepted."""
+async def run_approved_task(task: Literal["storage_summary", "notify_test", "octop_init_help"]) -> str:
+    """Run one explicitly approved Termux task: storage_summary, notify_test, or show Octop initialization help in Debian PRoot. No arbitrary shell commands are accepted."""
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
