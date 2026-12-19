@@ -171,6 +171,32 @@ cd /root/Octop-Android
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop init help failed")[-2500:])
         return result.stdout[-2500:]
+    if action == "octop_http_probe":
+        # Lightweight bridge-to-Octop check; avoids importing or scanning Octop packages.
+        probe_script = """python - <<'PY'
+import json
+from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+for path in ("/health", "/"):
+    url = "http://127.0.0.1:8088" + path
+    try:
+        with urlopen(url, timeout=6) as response:
+            print(json.dumps({"path": path, "status": response.status,
+                              "content_type": response.headers.get("Content-Type", "")}))
+    except HTTPError as exc:
+        print(json.dumps({"path": path, "status": exc.code,
+                          "content_type": exc.headers.get("Content-Type", "")}))
+    except Exception as exc:
+        print(json.dumps({"path": path, "error": str(exc)[:240]}))
+PY
+"""
+        result = subprocess.run(
+            ["proot-distro", "login", "debian", "--", "bash", "-lc", probe_script],
+            capture_output=True, text=True, timeout=25
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "Octop HTTP probe failed")[-1200:])
+        return result.stdout[:1800] or "(probe returned no output)"
     if action == "octop_chat_test":
         # Narrow, bounded read-only inspection of Octop's chat WebSocket implementation.
         inspect_script = """set -e
