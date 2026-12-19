@@ -136,11 +136,15 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
     if action == "octop_provider_diagnostic":
         diagnostic_script = """set +e
-PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
-echo '===== probe.py lines 220-520 ====='
-sed -n '220,520p' "$PKG/infra/agents/providers/probe.py"
-echo '===== provider package modules ====='
-find "$PKG/infra/agents/providers" -maxdepth 2 -type f -name '*.py' 2>/dev/null | sort
+SITE=/root/Octop-Android/.venv/lib/python3.12/site-packages
+PKG=$SITE/octop
+echo '===== probe chat request and error path ====='
+sed -n '60,230p' "$PKG/infra/agents/providers/probe.py"
+echo '===== model factory locations ====='
+find "$SITE" -path '*octop_harness*' -type f -name '*.py' | grep -E '/(llm/factory|llm/.*openai|llm/.*chat)' | head -20
+for f in "$SITE"/octop_harness/llm/factory.py "$SITE"/octop_harness/llm/openai.py; do
+  if [ -f "$f" ]; then echo "===== $f ====="; sed -n '1,220p' "$f"; fi
+done
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
@@ -148,7 +152,7 @@ find "$PKG/infra/agents/providers" -maxdepth 2 -type f -name '*.py' 2>/dev/null 
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2000:])
-        return result.stdout[:3700] or "(probe implementation continuation unavailable)"
+        return result.stdout[:3700] or "(provider request implementation unavailable)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
