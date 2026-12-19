@@ -137,12 +137,14 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
     if action == "octop_provider_diagnostic":
         diagnostic_script = """set +e
 PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
-for f in cli/commands/provider.py cli/commands/models.py api/routers/providers.py; do
+for f in cli/support/embedded_ops.py cli/support/offline_ops.py; do
   echo "===== $f ====="
-  sed -n '1,240p' "$PKG/$f" 2>/dev/null
+  sed -n '1,260p' "$PKG/$f" 2>/dev/null
 done
-echo '===== LLM-related module paths ====='
-find "$PKG" -maxdepth 5 -type f -name '*.py' | grep -Ei '/(llm|model|provider|client|completion)' | head -65
+echo '===== probe implementation references ====='
+grep -R -n -E 'def probe_provider|probe_provider|AsyncOpenAI|chat\.completions|base_url' "$PKG/cli/support" "$PKG/infra" 2>/dev/null | head -50
+echo '===== likely implementation paths ====='
+find "$PKG" -maxdepth 6 -type f -name '*.py' | grep -Ei '/(llm|model|provider|client|completion|embedded_ops)' | head -35
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
