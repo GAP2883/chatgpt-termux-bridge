@@ -261,7 +261,7 @@ def supervisor_next(x_device_token: str | None = Header(default=None)):
     return {"job": {"id": row["id"], "action": row["action"]}}
 
 @app.post("/supervisor/jobs/{job_id}/result")
-def finish_supervisor_job(job_id: str, body: JobResult, x_device_token: str | None = Header(default=None)):
+def finish_supervisor_job(job_id: str, body: dict, x_device_token: str | None = Header(default=None)):
     auth_device(x_device_token)
     with db() as con:
         cur = con.execute("UPDATE supervisor_jobs SET status=?, result=?, updated=? WHERE id=? AND status='running'",
