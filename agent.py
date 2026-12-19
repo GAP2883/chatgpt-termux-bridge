@@ -135,12 +135,14 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
             raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
     if action == "octop_provider_diagnostic":
-        diagnostic_script = """set -o pipefail
+        diagnostic_script = """set -e
 PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
-echo '=== OpenAI client and chat completion call sites ==='
-grep -RniE 'AsyncOpenAI|OpenAI\\(|chat\\.completions|/chat/completions|provider_test|test_provider' "$PKG" --include='*.py' | head -100 || true
-echo '=== Provider CLI command implementation ==='
-grep -RniE 'def .*provider|provider.*test|test.*provider' "$PKG" --include='*.py' | head -100 || true
+echo '=== Installed Octop package layout ==='
+find "$PKG" -maxdepth 3 -type f -name '*.py' | grep -Ei 'model|provider|llm|client|adapter' | head -100
+echo '=== Provider and model request code references ==='
+grep -RniE 'AsyncOpenAI|OpenAI|chat\\.completions|completions\\.create|generativelanguage|api_key|base_url' "$PKG" --include='*.py' | head -120 || true
+echo '=== CLI provider test command source ==='
+grep -RniE 'provider test|test_provider|provider_test' /root/Octop-Android/.venv/lib/python3.12/site-packages --include='*.py' | grep -v '/auth/' | head -80 || true
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", diagnostic_script],
@@ -148,7 +150,7 @@ grep -RniE 'def .*provider|provider.*test|test.*provider' "$PKG" --include='*.py
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2500:])
-        return result.stdout[-3500:] or "(no matching provider implementation lines found)"
+        return result.stdout[-7000:] or "(no matching provider implementation lines found)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
