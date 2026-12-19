@@ -204,20 +204,18 @@ try:
     import re, octop
     package_root = Path(octop.__file__).resolve().parent
     route_hits = []
-    patterns = (r"@\\w+\\.(?:get|post|put|patch|delete)\\(", r"add_api_route\\(", r"include_router\\(", r"APIRouter\\(")
     for source in package_root.rglob("*.py"):
+        rel = str(source.relative_to(package_root)).lower()
+        if not any(word in rel for word in ("chat", "message", "conversation", "agent", "run", "thread", "api")):
+            continue
         try:
             source_lines = source.read_text(encoding="utf-8").splitlines()
         except Exception:
             continue
         for number, line in enumerate(source_lines, 1):
-            if any(re.search(pattern, line) for pattern in patterns):
-                if any(word in (str(source.relative_to(package_root)) + " " + line).lower() for word in ("chat", "conversation", "message", "thread", "completion", "invoke", "agent", "turn")):
-                    route_hits.append(f"{source.relative_to(package_root)}:{number}: {line.strip()[:180]}")
-                    if len(route_hits) >= 160:
-                        break
-        if len(route_hits) >= 160:
-            break
+            if re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line) or "include_router(" in line:
+                route_hits.append(f"{rel}:{number}: {line.strip()[:200]}")
+    print("route_declarations:", route_hits[:65] or "none found")
     print("octop_package:", str(package_root))
     print("route_declarations:", route_hits or "none found")
 except Exception as exc:
