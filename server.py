@@ -70,6 +70,10 @@ def init_db():
             id TEXT PRIMARY KEY, action TEXT NOT NULL, status TEXT NOT NULL,
             created REAL NOT NULL, updated REAL NOT NULL, result TEXT
         )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS supervisor_jobs (
+            id TEXT PRIMARY KEY, action TEXT NOT NULL, status TEXT NOT NULL,
+            created REAL NOT NULL, updated REAL NOT NULL, result TEXT
+        )""")
 
 @app.get("/")
 @app.get("/dashboard")
@@ -104,6 +108,42 @@ async def request_device_action(action, timeout=90):
         await asyncio.sleep(1)
 
     return "The phone has not responded yet. Please try again."
+
+async def request_supervisor_action(action, timeout=30):
+    now = time.time()
+    job_id = str(uuid.uuid4())
+    with db() as con:
+        con.execute("INSERT INTO supervisor_jobs VALUES (?, ?, 'queued', ?, ?, NULL)",
+                    (job_id, action, now, now))
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        with db() as con:
+            row = con.execute("SELECT status, result FROM supervisor_jobs WHERE id=?",
+                              (job_id,)).fetchone()
+        if row and row["status"] in ("completed", "failed"):
+            return f"Status: {row['status']}\\nResult: {row['result'] or ''}"
+        await asyncio.sleep(1)
+    return "The phone supervisor has not responded yet. Ensure bridge_supervisor.py is running."
+
+@mcp.tool()
+async def bridge_agent_status() -> str:
+    """Check whether the Termux Bridge agent is running on the paired Android phone."""
+    return await request_supervisor_action("status")
+
+@mcp.tool()
+async def bridge_agent_start() -> str:
+    """Start the Termux Bridge agent on the paired Android phone."""
+    return await request_supervisor_action("start")
+
+@mcp.tool()
+async def bridge_agent_stop() -> str:
+    """Stop the Termux Bridge agent while keeping its supervisor available."""
+    return await request_supervisor_action("stop")
+
+@mcp.tool()
+async def bridge_agent_restart() -> str:
+    """Restart the Termux Bridge agent on the paired Android phone."""
+    return await request_supervisor_action("restart", timeout=45)
 
 @mcp.tool()
 async def battery_status() -> str:
@@ -208,6 +248,27 @@ def get_job(job_id: str, x_bridge_key: str | None = Header(default=None)):
     if not row:
         raise HTTPException(404, "Job not found")
     return dict(row)
+
+@app.get("/supervisor/next")
+def supervisor_next(x_device_token: str | None = Header(default=None)):
+    auth_device(x_device_token)
+    with db() as con:
+        row = con.execute("SELECT * FROM supervisor_jobs WHERE status='queued' ORDER BY created LIMIT 1").fetchone()
+        if not row:
+            return {"job": None}
+        con.execute("UPDATE supervisor_jobs SET status='running', updated=? WHERE id=?",
+                    (time.time(), row["id"]))
+    return {"job": {"id": row["id"], "action": row["action"]}}
+
+@app.post("/supervisor/jobs/{job_id}/result")
+def finish_supervisor_job(job_id: str, body: JobResult, x_device_token: str | None = Header(default=None)):
+    auth_device(x_device_token)
+    with db() as con:
+        cur = con.execute("UPDATE supervisor_jobs SET status=?, result=?, updated=? WHERE id=? AND status='running'",
+                          (body.status, body.result, time.time(), job_id))
+        if cur.rowcount == 0:
+            raise HTTPException(404, "Running supervisor job not found")
+    return {"ok": True}
 
 @app.get("/device/next")
 def device_next(x_device_token: str | None = Header(default=None)):
