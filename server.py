@@ -176,7 +176,10 @@ async def octop_init_help() -> str:
 
 @mcp.tool()
 async def run_shell_command(command: str) -> str:
-    """Run an approved read-only shell command on the paired Termux phone. Supported commands: pwd, ls, date, uname, whoami, df, du, and the exact read-only commands 'git diff -- agent.py' and 'git stash show -p stash@{0}', plus the exact update command 'git pull origin master'. No shell operators, scripts, or destructive commands; only three exact Freefall source-inspection commands are additionally allowed."""
+    """Run approved read-only Termux commands or manage the supervised bridge agent with exact bridge_supervisor commands."""
+    if command in {"bridge_supervisor status", "bridge_supervisor start", "bridge_supervisor stop", "bridge_supervisor restart"}:
+        return await request_supervisor_action(command.split()[-1], timeout=45)
+
     import shlex
     if not command or len(command) > 500:
         return "Command must contain 1–500 characters."
