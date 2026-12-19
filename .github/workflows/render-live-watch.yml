@@ -4,8 +4,6 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
-  schedule:
-    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
@@ -102,6 +100,26 @@ jobs:
                   time.sleep(5)
               raise SystemExit("Timed out waiting for phone action: " + name)
           action("run_shell_command:git pull origin master")
-          action("run_shell_command:bridge_supervisor restart")
+          # Restart through the dedicated supervisor queue, not a shell command.
+          data = json.dumps({"action":"restart"}).encode()
+          req = urllib.request.Request(base + "/v1/supervisor/jobs", data=data, method="POST",
+              headers={"Content-Type":"application/json", "X-Bridge-Key":key})
+          with urllib.request.urlopen(req, timeout=30) as r:
+              supervisor_job = json.load(r)
+          jid = supervisor_job["job_id"]
+          deadline = time.time() + 90
+          while time.time() < deadline:
+              req = urllib.request.Request(base + "/v1/supervisor/jobs/" + jid,
+                  headers={"X-Bridge-Key":key})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  result = json.load(r)
+              if result["status"] in ("completed", "failed"):
+                  print("supervisor restart =>", result["status"], result.get("result",""), flush=True)
+                  if result["status"] != "completed":
+                      raise SystemExit("Supervisor restart failed")
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit("Timed out waiting for supervisor restart")
           action("octop_chat_test")
           PY
