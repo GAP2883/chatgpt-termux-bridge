@@ -204,20 +204,17 @@ try:
     import re, octop
     package_root = Path(octop.__file__).resolve().parent
     route_hits = []
-    for source in package_root.rglob("*.py"):
-        rel = str(source.relative_to(package_root)).lower()
-        if not any(word in rel for word in ("chat", "message", "conversation", "agent", "run", "thread", "api")):
+    target_files = [package_root / "api" / "app.py", package_root / "api" / "routers" / "agents.py"]
+    for source in target_files:
+        if not source.exists():
             continue
-        try:
-            source_lines = source.read_text(encoding="utf-8").splitlines()
-        except Exception:
-            continue
+        rel = str(source.relative_to(package_root))
+        source_lines = source.read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(source_lines, 1):
-            if re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line) or "include_router(" in line:
-                route_hits.append(f"{rel}:{number}: {line.strip()[:200]}")
-    print("route_declarations:", route_hits[:65] or "none found")
-    print("octop_package:", str(package_root))
+            if re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line) or "include_router(" in line or "RouterSpec(" in line:
+                route_hits.append(f"{rel}:{number}: {line.strip()[:220]}")
     print("route_declarations:", route_hits or "none found")
+    print("octop_package:", str(package_root))
 except Exception as exc:
     print("route_scan_error:", type(exc).__name__, str(exc)[:180])
 for path in ("/health", "/", "/openapi.json", "/api/openapi.json", "/api/docs"):
