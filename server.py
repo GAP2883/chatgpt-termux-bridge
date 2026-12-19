@@ -123,6 +123,12 @@ async def octop_setup() -> str:
 
 
 @mcp.tool()
+async def octop_provider_diagnostic() -> str:
+    """Inspect Octop's installed provider-test implementation in Debian PRoot. Read-only; does not display credentials or modify configuration."""
+    return await request_device_action("octop_provider_diagnostic", timeout=120)
+
+
+@mcp.tool()
 async def octop_init_help() -> str:
     """Show the supported Octop initialization options on the paired phone."""
     return await request_device_action("octop_init_help", timeout=120)
@@ -167,12 +173,12 @@ async def git_status() -> str:
     return await request_device_action("git_status")
 
 @mcp.tool()
-async def run_approved_task(task: Literal["storage_summary", "notify_test", "octop_init_help"]) -> str:
-    """Run one explicitly approved Termux task: storage_summary, notify_test, or show Octop initialization help in Debian PRoot. No arbitrary shell commands are accepted."""
+async def run_approved_task(task: Literal["storage_summary", "notify_test", "octop_init_help", "octop_provider_diagnostic"]) -> str:
+    """Run one explicitly approved Termux task: storage_summary, notify_test, show Octop initialization help, or inspect Octop provider code in Debian PRoot. No arbitrary shell commands are accepted."""
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|run_shell_command:.{1,500})$")
+    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|run_shell_command:.{1,500})$")
 
 @app.get("/health")
 def health():
