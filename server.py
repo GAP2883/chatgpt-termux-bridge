@@ -283,6 +283,29 @@ def finish_supervisor_job(job_id: str, body: SupervisorJobResult, x_device_token
             raise HTTPException(404, "Running supervisor job not found")
     return {"ok": True}
 
+class SupervisorJobRequest(BaseModel):
+    action: str = Field(..., pattern="^(status|start|stop|restart)$")
+
+@app.post("/v1/supervisor/jobs")
+def create_supervisor_job(body: SupervisorJobRequest, x_bridge_key: str | None = Header(default=None)):
+    auth_chat(x_bridge_key)
+    now = time.time()
+    job_id = str(uuid.uuid4())
+    with db() as con:
+        con.execute("INSERT INTO supervisor_jobs VALUES (?, ?, 'queued', ?, ?, NULL)",
+                    (job_id, body.action, now, now))
+    return {"job_id": job_id, "action": body.action, "status": "queued"}
+
+@app.get("/v1/supervisor/jobs/{job_id}")
+def get_supervisor_job(job_id: str, x_bridge_key: str | None = Header(default=None)):
+    auth_chat(x_bridge_key)
+    with db() as con:
+        row = con.execute("SELECT * FROM supervisor_jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Supervisor job not found")
+    return dict(row)
+
+
 @app.get("/device/next")
 def device_next(x_device_token: str | None = Header(default=None)):
     auth_device(x_device_token)
