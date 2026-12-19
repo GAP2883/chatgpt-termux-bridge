@@ -188,8 +188,8 @@ except Exception as exc:
     print("config_read_error:", type(exc).__name__)
 try:
     p = subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True, timeout=5)
-    lines = [x.strip() for x in p.stdout.splitlines() if "octop" in x.lower() or "uvicorn" in x.lower()]
-    print("server_processes:", lines[:8] or "none")
+    lines = [x.strip() for x in p.stdout.splitlines() if "/.venv/bin/octop run" in x.lower() or "uvicorn" in x.lower()]
+    print("server_processes:", [x[:220] for x in lines[:5]] or "none")
 except Exception as exc:
     print("process_check_error:", type(exc).__name__)
 try:
