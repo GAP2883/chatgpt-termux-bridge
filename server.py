@@ -176,8 +176,8 @@ async def octop_http_probe() -> str:
 
 @mcp.tool()
 async def octop_chat_test() -> str:
-    """Inspect Octop local chat API routes as the first safe stage of a fixed Gemini chat test; does not send a prompt or expose credentials."""
-    return await request_device_action("octop_chat_test", timeout=60)
+    """Quickly inspect only known Octop chat source files without importing Octop or scanning the package; read-only and does not expose credentials."""
+    return await request_device_action("octop_chat_test", timeout=120)
 
 
 @mcp.tool()
