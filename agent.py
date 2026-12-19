@@ -198,47 +198,51 @@ PY
             raise RuntimeError((result.stderr or result.stdout or "Octop HTTP probe failed")[-1200:])
         return result.stdout[:1800] or "(probe returned no output)"
     if action == "octop_chat_test":
-        # Narrow, bounded read-only inspection of Octop's chat WebSocket implementation.
-        inspect_script = """set -e
-cd /root/Octop-Android
-/root/Octop-Android/.venv/bin/python - <<'PY'
+        # Read only known Octop source files without importing the Octop package.
+        # This avoids slow package initialization and broad recursive scans in PRoot.
+        inspect_script = """python - <<'PY'
 from pathlib import Path
-import octop, re, json
-root = Path(octop.__file__).resolve().parent
+import re
+venv_lib = Path("/root/Octop-Android/.venv/lib")
+candidates = list(venv_lib.glob("python*/site-packages/octop"))
+root = next((p for p in candidates if p.is_dir()), None)
+if root is None:
+    print("Octop package directory not found in the expected virtualenv site-packages.")
+    raise SystemExit(2)
+print("package_root:", root)
 targets = {
-    "api/routers/chat/ws.py": [(1, 145), (240, 330)],
-    "api/routers/chat/models.py": [(85, 155)],
+    "api/routers/chat/ws.py": [(1, 110), (270, 325)],
+    "api/routers/chat/models.py": [(85, 145)],
+    "api/routers/chat/__init__.py": [(1, 100)],
+    "api/app.py": [(1, 100)],
 }
 for rel, ranges in targets.items():
     path = root / rel
-    print("\\n###", rel, "exists:", path.exists())
-    if not path.exists():
+    print("\\n###", rel, "exists:", path.is_file())
+    if not path.is_file():
         continue
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     for first, last in ranges:
-        print(f"--- lines {first}-{last} ---")
+        if first > len(lines):
+            continue
+        print(f"--- lines {first}-{min(last, len(lines))} ---")
         for i in range(first - 1, min(last, len(lines))):
-            print(f"{i+1}: {lines[i][:180]}")
-print("\\n### chat router declarations (bounded files only)")
-for rel in ("api/routers/chat/ws.py", "api/routers/chat/__init__.py",
-            "api/routers/chat/router.py", "api/app.py"):
-    path = root / rel
-    if not path.exists():
-        continue
-    lines = path.read_text(encoding="utf-8").splitlines()
+            line = lines[i]
+            if len(line) > 220:
+                line = line[:220] + "..."
+            print(f"{i+1}: {line}")
     for n, line in enumerate(lines, 1):
-        if re.search(r"@\\w+\\.(?:websocket|get|post|put|patch|delete)\\(|include_router\\(", line):
-            print(f"{rel}:{n}: {line.strip()[:180]}")
-print("package_root:", root)
+        if re.search(r"@\\w+\\.(?:websocket|get|post)\\(", line):
+            print(f"ROUTE {rel}:{n}: {line.strip()[:200]}")
 PY
 """
         result = subprocess.run(
             ["proot-distro", "login", "debian", "--", "bash", "-lc", inspect_script],
-            capture_output=True, text=True, timeout=35
+            capture_output=True, text=True, timeout=40
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop chat inspection failed")[-1800:])
-        return result.stdout[:5200] or "(diagnostic returned no output)"
+        return result.stdout[:6500] or "(diagnostic returned no output)"
     raise ValueError("Action is not allowlisted")
 
 def main():
