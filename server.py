@@ -169,6 +169,12 @@ async def octop_provider_diagnostic() -> str:
 
 
 @mcp.tool()
+async def octop_http_probe() -> str:
+    """Check the running Octop local HTTP server through a lightweight Android bridge action; no credentials or chat data are accessed."""
+    return await request_device_action("octop_http_probe", timeout=45)
+
+
+@mcp.tool()
 async def octop_chat_test() -> str:
     """Inspect Octop local chat API routes as the first safe stage of a fixed Gemini chat test; does not send a prompt or expose credentials."""
     return await request_device_action("octop_chat_test", timeout=60)
@@ -227,7 +233,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|run_shell_command:.{1,500})$")
+    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|run_shell_command:.{1,500})$")
 
 @app.get("/health")
 def health():
