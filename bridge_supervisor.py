@@ -96,6 +96,11 @@ def main():
     if not BASE.startswith("https://") or len(TOKEN) < 32:
         raise SystemExit("BRIDGE_URL and DEVICE_TOKEN must be configured in the Termux environment")
     ROOT.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(["termux-wake-lock"], check=False, timeout=8,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
     with open(LOCK_FILE, "w", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -118,6 +123,11 @@ def main():
                         print(f'{job["action"]}: failed: {exc}', flush=True)
             except KeyboardInterrupt:
                 stop_agent()
+                try:
+                    subprocess.run(["termux-wake-unlock"], check=False, timeout=8,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except Exception:
+                    pass
                 print("Supervisor stopped.", flush=True)
                 return
             except Exception as exc:
