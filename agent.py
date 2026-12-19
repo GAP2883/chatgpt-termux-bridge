@@ -212,8 +212,8 @@ try:
             continue
         for number, line in enumerate(source_lines, 1):
             if any(re.search(pattern, line) for pattern in patterns):
-                route_hits.append(f"{source.relative_to(package_root)}:{number}: {line.strip()[:180]}")
-                if len(route_hits) >= 100:
+                if any(word in (str(source.relative_to(package_root)) + " " + line).lower() for word in ("chat", "conversation", "message", "thread", "completion", "invoke", "agent", "turn")):\n                route_hits.append(f"{source.relative_to(package_root)}:{number}: {line.strip()[:180]}")
+                if len(route_hits) >= 160:
                     break
         if len(route_hits) >= 100:
             break
