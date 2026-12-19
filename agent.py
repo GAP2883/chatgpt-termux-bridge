@@ -137,13 +137,9 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
     if action == "octop_provider_diagnostic":
         diagnostic_script = """set +e
 PKG=/root/Octop-Android/.venv/lib/python3.12/site-packages/octop
-for f in infra/agents/providers/probe.py infra/agents/providers/openai.py infra/agents/providers/__init__.py; do
-  if [ -f "$PKG/$f" ]; then
-    echo "===== $f ====="
-    sed -n '1,260p' "$PKG/$f"
-  fi
-done
-echo '===== provider module files ====='
+echo '===== probe.py lines 220-520 ====='
+sed -n '220,520p' "$PKG/infra/agents/providers/probe.py"
+echo '===== provider package modules ====='
 find "$PKG/infra/agents/providers" -maxdepth 2 -type f -name '*.py' 2>/dev/null | sort
 """
         result = subprocess.run(
@@ -152,7 +148,7 @@ find "$PKG/infra/agents/providers" -maxdepth 2 -type f -name '*.py' 2>/dev/null 
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop provider diagnostic failed")[-2000:])
-        return result.stdout[:3700] or "(provider implementation files not found)"
+        return result.stdout[:3700] or "(probe implementation continuation unavailable)"
     if action == "octop_init_help":
         init_script = """export PATH="/root/.local/bin:$PATH"
 cd /root/Octop-Android
