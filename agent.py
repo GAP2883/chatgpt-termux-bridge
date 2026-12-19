@@ -107,6 +107,29 @@ def execute(action):
             created.append(relative)
         return json.dumps({"created": created, "already_present_not_overwritten": skipped,
                            "destination": target}, indent=2)
+    if action == "octop_setup":
+        if shutil.which("proot-distro") is None:
+            raise RuntimeError("proot-distro is not installed in Termux")
+        setup_script = """set -e
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl build-essential pkg-config libssl-dev libffi-dev libjpeg-dev zlib1g-dev libpq-dev libxml2-dev libxslt1-dev libmagic1
+mkdir -p /root/Octop-Android /root/.octop
+curl -LsSf https://astral.sh/uv/install.sh -o /tmp/uv-install.sh
+sh /tmp/uv-install.sh
+export PATH="/root/.local/bin:$PATH"
+uv python install 3.12
+uv venv /root/Octop-Android/.venv --python 3.12
+uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
+/root/Octop-Android/.venv/bin/octop --help
+"""
+        result = subprocess.run(
+            ["proot-distro", "login", "debian", "--", "bash", "-lc", setup_script],
+            capture_output=True, text=True, timeout=2400
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
+        return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
     raise ValueError("Action is not allowlisted")
 
 def main():
