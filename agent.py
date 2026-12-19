@@ -204,16 +204,20 @@ try:
     import re, octop
     package_root = Path(octop.__file__).resolve().parent
     route_hits = []
-    target_files = [package_root / "api" / "app.py", package_root / "api" / "routers" / "agents.py"]
-    for source in target_files:
-        if not source.exists():
+    scan_root = package_root / "api"
+    for source in scan_root.rglob("*.py"):
+        rel = str(source.relative_to(package_root)).lower()
+        if source.name != "app.py" and not any(word in rel for word in ("chat", "message", "conversation", "thread", "turn", "run")):
             continue
-        rel = str(source.relative_to(package_root))
-        source_lines = source.read_text(encoding="utf-8").splitlines()
+        try:
+            source_lines = source.read_text(encoding="utf-8").splitlines()
+        except Exception:
+            continue
         for number, line in enumerate(source_lines, 1):
-            if re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line) or "include_router(" in line or "RouterSpec(" in line:
+            if ("RouterSpec(" in line or "include_router(" in line or
+                re.search(r"@\\w+\\.(?:get|post|put|patch|delete)\\(", line)):
                 route_hits.append(f"{rel}:{number}: {line.strip()[:220]}")
-    print("route_declarations:", route_hits or "none found")
+    print("chat_route_declarations:", route_hits[:55] or "none found")
     print("octop_package:", str(package_root))
 except Exception as exc:
     print("route_scan_error:", type(exc).__name__, str(exc)[:180])
