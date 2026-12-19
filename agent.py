@@ -134,6 +134,18 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
+    if action == "octop_init_help":
+        init_script = """export PATH="/root/.local/bin:$PATH"
+cd /root/Octop-Android
+/root/Octop-Android/.venv/bin/octop init --help
+"""
+        result = subprocess.run(
+            ["proot-distro", "login", "debian", "--", "bash", "-lc", init_script],
+            capture_output=True, text=True, timeout=120
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "Octop init help failed")[-2500:])
+        return result.stdout[-2500:]
     raise ValueError("Action is not allowlisted")
 
 def main():
