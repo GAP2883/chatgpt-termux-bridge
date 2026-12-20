@@ -228,6 +228,60 @@ async def run_shell_command(command: str, approved: bool) -> str:
 
 
 @mcp.tool()
+async def mobile_render_health() -> str:
+    """Read the health endpoint of ~/my-mobile-render-cloud on loopback."""
+    return await request_device_action("mobile_render_health", timeout=20)
+
+
+@mcp.tool()
+async def mobile_render_services() -> str:
+    """List only services configured in ~/my-mobile-render-cloud/config/services.json."""
+    return await request_device_action("mobile_render_services", timeout=20)
+
+
+@mcp.tool()
+async def mobile_render_diagnostics() -> str:
+    """Read My Mobile Render Cloud health and configured service status."""
+    return await request_device_action("mobile_render_diagnostics", timeout=20)
+
+
+@mcp.tool()
+async def mobile_render_start(service_name: str) -> str:
+    """Start a configured My Mobile Render Cloud service by exact service name."""
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", service_name or ""):
+        return "Invalid service name."
+    return await request_device_action("mobile_render_start:" + service_name, timeout=25)
+
+
+@mcp.tool()
+async def mobile_render_stop(service_name: str) -> str:
+    """Stop a configured My Mobile Render Cloud service by exact service name."""
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", service_name or ""):
+        return "Invalid service name."
+    return await request_device_action("mobile_render_stop:" + service_name, timeout=25)
+
+
+@mcp.tool()
+async def mobile_render_restart(service_name: str) -> str:
+    """Restart a configured My Mobile Render Cloud service by exact service name."""
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", service_name or ""):
+        return "Invalid service name."
+    return await request_device_action("mobile_render_restart:" + service_name, timeout=35)
+
+
+@mcp.tool()
+async def mobile_render_logs(service_name: str) -> str:
+    """Read the last 100 lines for a configured My Mobile Render Cloud service."""
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", service_name or ""):
+        return "Invalid service name."
+    return await request_device_action("mobile_render_logs:" + service_name, timeout=20)
+
+
+@mcp.tool()
 async def bootstrap_freefall_android() -> str:
     """Create the fixed Freefall Android MVP scaffold under ~/Freefall-Android-Work/android. Refuses to overwrite existing files."""
     return await request_device_action("freefall_android_bootstrap")
@@ -244,7 +298,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|run_shell_command:.{1,1000})$")
+    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|run_shell_command:.{1,1000}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40})$")
 
 @app.get("/health")
 def health():
