@@ -368,6 +368,20 @@ class SecretPathGuard:
                 await response(scope, receive, send)
                 return
 
+            # Temporary diagnostic: record only the Origin authority (scheme + host),
+            # never the request path, query, or bridge secret. This runs before MCP
+            # transport-security middleware so rejected requests are observable.
+            from urllib.parse import urlsplit
+            request_headers = scope.get("headers", [])
+            origin_raw = next((v.decode("latin-1") for k, v in request_headers if k.lower() == b"origin"), "")
+            host_raw = next((v.decode("latin-1") for k, v in request_headers if k.lower() == b"host"), "")
+            try:
+                parsed_origin = urlsplit(origin_raw)
+                origin_label = f"{parsed_origin.scheme}://{parsed_origin.netloc}" if parsed_origin.scheme and parsed_origin.netloc else ("<present-invalid>" if origin_raw else "<absent>")
+            except Exception:
+                origin_label = "<present-invalid>" if origin_raw else "<absent>"
+            print(f"MCP_ORIGIN_DIAGNOSTIC origin={origin_label!r} host={host_raw[:256]!r}", flush=True)
+
             scope = dict(scope)
             scope["path"] = "/mcp"
             scope["raw_path"] = b"/mcp"
