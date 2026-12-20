@@ -20,6 +20,74 @@ def run_api(args, timeout=15):
     return p.stdout.strip()
 
 def execute(action):
+
+    # Fixed My Mobile Render Cloud actions. These never accept shell text.
+    if action.startswith("mobile_render_"):
+        from pathlib import Path
+        from urllib.request import Request, urlopen
+        from urllib.error import HTTPError
+        import re
+
+        project = (Path.home() / "my-mobile-render-cloud").resolve()
+        config = project / "config" / "services.json"
+        if not project.is_dir() or not config.is_file():
+            raise RuntimeError("My Mobile Render Cloud project/config was not found")
+        try:
+            config_data = json.loads(config.read_text(encoding="utf-8"))
+            configured = config_data.get("services", []) if isinstance(config_data, dict) else []
+            if not isinstance(configured, list):
+                raise ValueError("services must be a list")
+            names = {
+                item.get("name") for item in configured
+                if isinstance(item, dict)
+                and isinstance(item.get("name"), str)
+                and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", item.get("name", ""))
+            }
+        except (OSError, ValueError, AttributeError, TypeError) as exc:
+            raise RuntimeError(f"Could not read service allowlist: {exc}") from exc
+
+        def api(method, path):
+            request = Request(
+                "http://127.0.0.1:8765" + path,
+                data=b"{}" if method == "POST" else None,
+                headers={"Content-Type": "application/json"},
+                method=method,
+            )
+            try:
+                with urlopen(request, timeout=8) as response:
+                    return json.loads(response.read(65536).decode("utf-8"))
+            except HTTPError as exc:
+                detail = exc.read(2000).decode("utf-8", errors="replace")
+                raise RuntimeError(f"Dashboard API returned HTTP {exc.code}: {detail}") from exc
+
+        if action == "mobile_render_health":
+            return json.dumps(api("GET", "/api/health"))
+        if action == "mobile_render_services":
+            return json.dumps(api("GET", "/api/services"))
+        if action == "mobile_render_diagnostics":
+            return json.dumps({
+                "health": api("GET", "/api/health"),
+                "services": api("GET", "/api/services"),
+            })
+        prefix, separator, service_name = action.partition(":")
+        if not separator or prefix not in {
+            "mobile_render_start", "mobile_render_stop",
+            "mobile_render_restart", "mobile_render_logs"
+        }:
+            raise ValueError("Unsupported My Mobile Render Cloud action")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", service_name):
+            raise ValueError("Invalid configured service name")
+        if service_name not in names:
+            raise ValueError("Service is not present in config/services.json")
+        if prefix == "mobile_render_logs":
+            return json.dumps(api("GET", f"/api/services/{service_name}/logs?lines=100"))
+        if prefix == "mobile_render_start":
+            return json.dumps(api("POST", f"/api/services/{service_name}/start"))
+        if prefix == "mobile_render_stop":
+            return json.dumps(api("POST", f"/api/services/{service_name}/stop"))
+        api("POST", f"/api/services/{service_name}/stop")
+        return json.dumps(api("POST", f"/api/services/{service_name}/start"))
+
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
