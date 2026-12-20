@@ -34,9 +34,29 @@ def execute(action):
             if not re.search(r"(TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|AUTH)", key, re.I)
             and key != "BRIDGE_URL"
         }
+        try:
+            parts = shlex.split(command)
+        except ValueError as exc:
+            raise ValueError(f"Invalid command syntax: {exc}")
+        git_commands = (
+            ["git", "diff", "--", "agent.py"],
+            ["git", "stash", "show", "-p", "stash@{0}"],
+            ["git", "pull", "origin", "master"],
+        )
+        freefall_commands = (
+            ["sed", "-n", "75,125p", "clients/protocol/src/lib.rs"],
+            ["grep", "-R", "-n", "CAPABILITIES", "clients"],
+            ["grep", "-R", "-n", "-E", "const CAPABILITIES|CAPABILITIES *=", "clients"],
+        )
+        if parts in git_commands:
+            command_cwd = os.path.expanduser("~/chatgpt-bridge")
+        elif parts in freefall_commands:
+            command_cwd = os.path.expanduser("~/Freefall-Android-Work")
+        else:
+            command_cwd = os.path.expanduser("~")
         result = subprocess.run(
-            ["bash", "-lc", command],
-            cwd=os.path.expanduser("~"),
+            ["bash", "--noprofile", "--norc", "-c", command],
+            cwd=command_cwd,
             env=child_env,
             capture_output=True,
             text=True,
