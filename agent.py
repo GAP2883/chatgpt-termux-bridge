@@ -134,6 +134,72 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
         return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
+    if action == "octop_models_list":
+        # Read-only inventory of chat-eligible models; never print provider credentials.
+        model_script = """python - <<'PY'
+import json
+from octop.cli.support.db import open_cli_services
+from octop.infra.agents.providers.resolved import list_resolved_models
+from octop.infra.users.preferences import get_preferred_model_from_json
+with open_cli_services() as svc:
+    users = svc.user_repo.list(include_disabled=False)
+    admins = [u for u in users if str(u.role).lower() == "admin"]
+    target = admins[0] if len(admins) == 1 else (users[0] if len(users) == 1 else None)
+    if target is None:
+        print(json.dumps({"error": "Could not safely identify one Octop account. Multiple enabled users/admins found."}))
+        raise SystemExit(0)
+    models = list_resolved_models(svc.provider_repo.list_all())
+    rows = [{"ref": f"{m['provider_name']}/{m['model']}", "name": m.get("name") or m["model"],
+             "provider": m["provider_display_name"], "kind": m["provider_kind"]}
+            for m in models]
+    print(json.dumps({"username": target.username,
+        "preferred_model": get_preferred_model_from_json(target.preferences_json),
+        "models": rows}, ensure_ascii=False))
+PY
+"""
+        result = subprocess.run(
+            ["proot-distro", "login", "debian", "--", "bash", "-lc", model_script],
+            capture_output=True, text=True, timeout=45
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "Octop model listing failed")[-1500:])
+        return result.stdout[-3500:] or "(model list returned no output)"
+    if action.startswith("octop_model_set:"):
+        model_ref = action.split(":", 1)[1].strip()
+        if len(model_ref) > 240 or model_ref.count("/") != 1 or any(c.isspace() for c in model_ref):
+            raise ValueError("Model reference must be provider/model")
+        model_script = """import json, os
+from octop.cli.support.db import open_cli_services
+from octop.infra.agents.providers.resolved import list_resolved_models
+from octop.infra.users.preferences import merge_model_preferences_json, get_preferred_model_from_json
+ref = os.environ["MODEL_REF"]
+with open_cli_services() as svc:
+    users = svc.user_repo.list(include_disabled=False)
+    admins = [u for u in users if str(u.role).lower() == "admin"]
+    target = admins[0] if len(admins) == 1 else (users[0] if len(users) == 1 else None)
+    if target is None:
+        raise RuntimeError("Could not safely identify one Octop account; no settings were changed.")
+    models = list_resolved_models(svc.provider_repo.list_all())
+    allowed = {f"{m['provider_name']}/{m['model']}" for m in models}
+    if ref not in allowed:
+        raise ValueError("That model is not currently available from an enabled provider with credentials.")
+    previous = get_preferred_model_from_json(target.preferences_json)
+    merged = merge_model_preferences_json(target.preferences_json, preferred_model=ref)
+    svc.user_repo.set_preferences_json(target.id, merged)
+    check = svc.user_repo.get(target.id)
+    selected = get_preferred_model_from_json(check.preferences_json if check else None)
+    if selected != ref:
+        raise RuntimeError("Model preference verification failed.")
+    print(json.dumps({"status":"updated","username":target.username,
+                      "previous_model":previous,"preferred_model":selected}))
+"""
+        result = subprocess.run(
+            ["proot-distro", "login", "debian", "--", "env", "MODEL_REF=" + model_ref, "python", "-"],
+            input=model_script, capture_output=True, text=True, timeout=45
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "Octop model update failed")[-1500:])
+        return result.stdout[-1800:] or "(model update returned no output)"
     if action == "octop_provider_diagnostic":
         diagnostic_script = """set +e
 cd /root/Octop-Android
