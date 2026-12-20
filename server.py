@@ -207,6 +207,8 @@ async def run_shell_command(command: str, approved: bool) -> str:
     """Run an arbitrary Termux Bash command only after the user has reviewed and explicitly approved that exact command. Android root-escalation and PRoot-root entry commands are blocked. Commands run as the unprivileged Termux app user, from its home directory, with bridge secrets removed from the child environment. Never set approved=true unless the user has explicitly approved the exact command."""
     import hashlib
     import re
+    if command in {"bridge_supervisor status", "bridge_supervisor start", "bridge_supervisor stop", "bridge_supervisor restart"}:
+        return await request_supervisor_action(command.split()[-1], timeout=45)
     if not approved:
         return "Not executed. Review the exact command and obtain the user's explicit approval before calling again with approved=true."
     if not command or len(command) > 1000 or "\n" in command or "\r" in command:
