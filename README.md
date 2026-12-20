@@ -78,8 +78,20 @@ The phone agent currently implements:
 - `git_status`
 - `freefall_android_bootstrap` (fixed scaffold; existing files are not overwritten)
 - `octop_setup` (fixed Debian PRoot installer)
+- My Mobile Render Cloud health, diagnostics, configured service listing, logs, and allowlisted start/stop/restart controls
 
 The phone agent accepts only the fixed actions listed above. Do not add a general-purpose shell action to the bridge.
+
+
+## My Mobile Render Cloud actions
+
+When `~/my-mobile-render-cloud` is installed on the paired phone and its local dashboard API is listening on `127.0.0.1:8765`, the Bridge exposes fixed actions:
+- `mobile_render_health` and `mobile_render_diagnostics`
+- `mobile_render_services`
+- `mobile_render_start`, `mobile_render_stop`, and `mobile_render_restart` for a configured service name
+- `mobile_render_logs` for a configured service name (last 100 lines)
+
+Service names are validated against `config/services.json`. These actions call only fixed loopback API paths and do not accept shell commands, arbitrary paths, hosts, or ports. The dashboard API must be running separately; these actions do not start or repair the dashboard itself.
 
 ## Operational notes
 
