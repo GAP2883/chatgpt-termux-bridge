@@ -380,11 +380,32 @@ class SecretPathGuard:
                 origin_label = f"{parsed_origin.scheme}://{parsed_origin.netloc}" if parsed_origin.scheme and parsed_origin.netloc else ("<present-invalid>" if origin_raw else "<absent>")
             except Exception:
                 origin_label = "<present-invalid>" if origin_raw else "<absent>"
+            request_id = uuid.uuid4().hex[:12]
+            started_at = time.monotonic()
+            response_status = [None]
+
             print(f"MCP_ORIGIN_DIAGNOSTIC origin={origin_label!r} host={host_raw[:256]!r}", flush=True)
 
             scope = dict(scope)
             scope["path"] = "/mcp"
             scope["raw_path"] = b"/mcp"
+
+            async def correlated_send(message):
+                if message.get("type") == "http.response.start":
+                    response_status[0] = message.get("status")
+                await send(message)
+
+            try:
+                await self.application(scope, receive, correlated_send)
+            finally:
+                elapsed_ms = round((time.monotonic() - started_at) * 1000)
+                print(
+                    f"MCP_REQUEST_DIAGNOSTIC id={request_id} method={scope.get('method', '<unknown>')} "
+                    f"status={response_status[0] if response_status[0] is not None else '<no-response>'} "
+                    f"elapsed_ms={elapsed_ms}",
+                    flush=True
+                )
+            return
 
         await self.application(scope, receive, send)
 
