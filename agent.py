@@ -1,4 +1,4 @@
-import os, time, subprocess, requests, json, shutil, shlex
+import os, time, subprocess, requests, json, shutil
 from datetime import datetime
 
 BASE = os.environ.get("BRIDGE_URL", "").rstrip("/")
@@ -20,55 +20,6 @@ def run_api(args, timeout=15):
     return p.stdout.strip()
 
 def execute(action):
-    # Arbitrary shell is a separate action and is accepted only after cloud-side approval.
-    if action.startswith("run_shell_command:"):
-        command = action.split(":", 1)[1]
-        if not command or len(command) > 1000 or "\n" in command or "\r" in command:
-            raise ValueError("Command must contain 1–1000 characters on one line")
-        import re
-        if re.search(r"(^|[;&|\s])(?:su|sudo|tsu|doas|proot-distro|termux-chroot)(?=\s|$)", command):
-            raise ValueError("Blocked: root escalation and PRoot/root-entry commands are disabled by default")
-        # Do not expose bridge credentials to child processes.
-        child_env = {
-            key: value for key, value in os.environ.items()
-            if not re.search(r"(TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|AUTH)", key, re.I)
-            and key != "BRIDGE_URL"
-        }
-        try:
-            parts = shlex.split(command)
-        except ValueError as exc:
-            raise ValueError(f"Invalid command syntax: {exc}")
-        git_commands = (
-            ["git", "diff", "--", "agent.py"],
-            ["git", "stash", "show", "-p", "stash@{0}"],
-            ["git", "pull", "origin", "master"],
-        )
-        freefall_commands = (
-            ["sed", "-n", "75,125p", "clients/protocol/src/lib.rs"],
-            ["grep", "-R", "-n", "CAPABILITIES", "clients"],
-            ["grep", "-R", "-n", "-E", "const CAPABILITIES|CAPABILITIES *=", "clients"],
-        )
-        if parts in git_commands:
-            command_cwd = os.path.expanduser("~/chatgpt-bridge")
-        elif parts in freefall_commands:
-            command_cwd = os.path.expanduser("~/Freefall-Android-Work")
-        else:
-            command_cwd = os.path.expanduser("~")
-        result = subprocess.run(
-            ["bash", "--noprofile", "--norc", "-c", command],
-            cwd=command_cwd,
-            env=child_env,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            shell=False
-        )
-        output = result.stdout.strip()
-        if result.returncode != 0:
-            detail = (result.stderr or output or "Command failed")[:3000]
-            raise RuntimeError(f"Exit code {result.returncode}: {detail}")
-        return output[:3500] or "Command completed with no output"
-
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
