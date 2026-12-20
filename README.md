@@ -83,6 +83,16 @@ The phone agent currently implements:
 
 Never invoke the shell tool with approval unless the user has explicitly approved the exact command. This is powerful access to the Termux app user's files and network; review every command carefully. It is not Android root access or a security sandbox.
 
+## My Mobile Render Cloud actions
+
+When `~/my-mobile-render-cloud` is installed on the paired phone and its local dashboard API is listening on `127.0.0.1:8765`, the Bridge exposes fixed actions:
+- `mobile_render_health` and `mobile_render_diagnostics`
+- `mobile_render_services`
+- `mobile_render_start`, `mobile_render_stop`, and `mobile_render_restart` for a configured service name
+- `mobile_render_logs` for a configured service name (last 100 lines)
+
+Service names are checked against `config/services.json`. These actions call only fixed loopback API paths; they do not accept shell commands, arbitrary paths, hosts, or ports. The existing exact-command approval requirement for general shell execution remains unchanged. The dashboard API must be running separately; these actions do not start or repair the dashboard itself.
+
 ## Operational notes
 
 Android battery optimization may stop Termux in the background. Review device battery settings if the agent disconnects. This is a prototype; retain TLS, audit job outcomes, protect secrets, and use persistent storage for the bridge database where possible.
