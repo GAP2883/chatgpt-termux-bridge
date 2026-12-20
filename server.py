@@ -163,6 +163,21 @@ async def octop_setup() -> str:
 
 
 @mcp.tool()
+async def octop_models_list() -> str:
+    """List Octop's enabled chat models and the current preferred model. Read-only; credentials are never returned."""
+    return await request_device_action("octop_models_list", timeout=60)
+
+
+@mcp.tool()
+async def octop_model_set(model_ref: str) -> str:
+    """Set the Octop dashboard user's preferred chat model using an exact provider/model reference from octop_models_list. Preserves provider credentials and other preferences."""
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}", model_ref or ""):
+        return "Invalid model reference. Use an exact provider/model reference returned by octop_models_list."
+    return await request_device_action("octop_model_set:" + model_ref, timeout=60)
+
+
+@mcp.tool()
 async def octop_provider_diagnostic() -> str:
     """Inspect Octop's installed provider-test implementation in Debian PRoot. Read-only; does not display credentials or modify configuration."""
     return await request_device_action("octop_provider_diagnostic", timeout=120)
@@ -233,7 +248,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|run_shell_command:.{1,500})$")
+    action: str = Field(..., max_length=530, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|run_shell_command:.{1,500})$")
 
 @app.get("/health")
 def health():
