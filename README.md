@@ -76,6 +76,7 @@ The phone agent currently implements:
 - `storage_summary`
 - `notify_test`
 - `git_status`
+- `freefall_repo_inspect` (read-only status and metadata for the fixed `~/Freefall-Brain` clone; no arbitrary paths or commands)
 - `freefall_android_bootstrap` (fixed scaffold; existing files are not overwritten)
 - `octop_setup` (fixed Debian PRoot installer)
 - My Mobile Render Cloud health, diagnostics, configured service listing, logs, and allowlisted start/stop/restart controls
