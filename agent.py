@@ -20,41 +20,34 @@ def run_api(args, timeout=15):
     return p.stdout.strip()
 
 def execute(action):
-    # Explicit allowlist. Shell commands are tokenized and run without a shell.
+    # Arbitrary shell is a separate action and is accepted only after cloud-side approval.
     if action.startswith("run_shell_command:"):
         command = action.split(":", 1)[1]
-        if not command or len(command) > 500:
-            raise ValueError("Command must contain 1–500 characters")
-        try:
-            parts = shlex.split(command)
-        except ValueError as exc:
-            raise ValueError(f"Invalid command syntax: {exc}")
-        freefall_commands = (
-            ["sed", "-n", "75,125p", "clients/protocol/src/lib.rs"],
-            ["grep", "-R", "-n", "CAPABILITIES", "clients"],
-            ["grep", "-R", "-n", "-E", "const CAPABILITIES|CAPABILITIES *=", "clients"],
+        if not command or len(command) > 1000 or "\n" in command or "\r" in command:
+            raise ValueError("Command must contain 1–1000 characters on one line")
+        import re
+        if re.search(r"(^|[;&|\s])(?:su|sudo|tsu|doas|proot-distro|termux-chroot)(?=\s|$)", command):
+            raise ValueError("Blocked: root escalation and PRoot/root-entry commands are disabled by default")
+        # Do not expose bridge credentials to child processes.
+        child_env = {
+            key: value for key, value in os.environ.items()
+            if not re.search(r"(TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|AUTH)", key, re.I)
+            and key != "BRIDGE_URL"
+        }
+        result = subprocess.run(
+            ["bash", "-lc", command],
+            cwd=os.path.expanduser("~"),
+            env=child_env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            shell=False
         )
-        git_commands = (
-            ["git", "diff", "--", "agent.py"],
-            ["git", "stash", "show", "-p", "stash@{0}"],
-            ["git", "pull", "origin", "master"],
-        )
-        if not parts or (parts[0] not in {"pwd", "ls", "date", "uname", "whoami", "df", "du"} and parts not in git_commands and parts not in freefall_commands):
-            raise ValueError("Command not allowed. Only basic read-only commands, approved Git commands, and three exact read-only Freefall inspection commands are supported")
-        if any(token in {";", "&&", "||", "|", ">", ">>", "<", "$(", "`"} or token.startswith("/") or ".." in token.split("/") for token in parts[1:]):
-            raise ValueError("Shell operators and absolute or parent-directory paths are not allowed")
-        if parts in git_commands:
-            command_cwd = os.path.expanduser("~/chatgpt-bridge")
-        elif parts in freefall_commands:
-            command_cwd = os.path.expanduser("~/Freefall-Android-Work")
-        else:
-            command_cwd = os.path.expanduser("~")
-        result = subprocess.run(parts, cwd=command_cwd, capture_output=True,
-                                text=True, timeout=15, shell=False)
         output = result.stdout.strip()
         if result.returncode != 0:
-            raise RuntimeError((result.stderr or output or "Command failed")[:1000])
-        return output[:3500] or "(command completed with no output)"
+            detail = (result.stderr or output or "Command failed")[:3000]
+            raise RuntimeError(f"Exit code {result.returncode}: {detail}")
+        return output[:3500] or "Command completed with no output"
 
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
