@@ -21,6 +21,50 @@ def run_api(args, timeout=15):
 
 def execute(action):
 
+    # Fixed read-only Freefall repository inspection. No user-supplied paths or commands.
+    if action == "freefall_repo_inspect":
+        from pathlib import Path
+        import sys
+        import tomllib
+
+        home = Path.home().resolve()
+        project = (home / "Freefall-Brain").resolve()
+        if project != home / "Freefall-Brain" or not project.is_dir() or not (project / ".git").exists():
+            raise RuntimeError("Expected Git repository ~/Freefall-Brain was not found")
+
+        def fixed_git(args):
+            result = subprocess.run(
+                ["git", *args], cwd=str(project), capture_output=True,
+                text=True, timeout=15, check=False
+            )
+            if result.returncode != 0:
+                raise RuntimeError((result.stderr or result.stdout or "Git inspection failed")[:500])
+            return result.stdout.strip()
+
+        pyproject = project / "pyproject.toml"
+        metadata = {}
+        if pyproject.is_file():
+            with pyproject.open("rb") as handle:
+                data = tomllib.load(handle)
+            project_data = data.get("project", {})
+            if isinstance(project_data, dict):
+                metadata = {
+                    "package_name": project_data.get("name"),
+                    "package_version": project_data.get("version"),
+                    "requires_python": project_data.get("requires-python"),
+                    "dependencies": project_data.get("dependencies", [])[:30]
+                        if isinstance(project_data.get("dependencies", []), list) else [],
+                }
+        return json.dumps({
+            "repository": "~/Freefall-Brain",
+            "branch": fixed_git(["branch", "--show-current"]),
+            "commit": fixed_git(["rev-parse", "--short", "HEAD"]),
+            "git_status": fixed_git(["status", "--short", "--branch"]),
+            "python_version": sys.version.split()[0],
+            "pyproject": metadata,
+            "read_only": True,
+        }, ensure_ascii=False, indent=2)[:3500]
+
     # Fixed My Mobile Render Cloud actions. These never accept shell text.
     if action.startswith("mobile_render_"):
         from pathlib import Path
