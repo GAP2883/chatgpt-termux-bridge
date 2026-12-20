@@ -74,7 +74,6 @@ def init_db():
             id TEXT PRIMARY KEY, action TEXT NOT NULL, status TEXT NOT NULL,
             created REAL NOT NULL, updated REAL NOT NULL, result TEXT
         )""")
-        con.execute("""CREATE TABLE IF NOT EXISTS shell_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, command_sha256 TEXT NOT NULL, command_length INTEGER NOT NULL, created REAL NOT NULL, outcome TEXT NOT NULL)""")
 
 @app.get("/")
 @app.get("/dashboard")
@@ -202,30 +201,6 @@ async def octop_init_help() -> str:
     return await request_device_action("octop_init_help", timeout=120)
 
 
-@mcp.tool()
-async def run_shell_command(command: str, approved: bool) -> str:
-    """Run an arbitrary Termux Bash command only after the user has reviewed and explicitly approved that exact command. Android root-escalation and PRoot-root entry commands are blocked. Commands run as the unprivileged Termux app user, from its home directory, with bridge secrets removed from the child environment. Never set approved=true unless the user has explicitly approved the exact command."""
-    import hashlib
-    import re
-    if command in {"bridge_supervisor status", "bridge_supervisor start", "bridge_supervisor stop", "bridge_supervisor restart"}:
-        return await request_supervisor_action(command.split()[-1], timeout=45)
-    if not approved:
-        return "Not executed. Review the exact command and obtain the user's explicit approval before calling again with approved=true."
-    if not command or len(command) > 1000 or "\n" in command or "\r" in command:
-        return "Command must contain 1–1000 characters on one line."
-    if re.search(r"(^|[;&|\s])(?:su|sudo|tsu|doas|proot-distro|termux-chroot)(?=\s|$)", command):
-        return "Blocked: root escalation and PRoot/root-entry commands are disabled by default."
-    digest = hashlib.sha256(command.encode("utf-8")).hexdigest()
-    with db() as con:
-        con.execute("INSERT INTO shell_audit (command_sha256, command_length, created, outcome) VALUES (?, ?, ?, ?)",
-                    (digest, len(command), time.time(), "approved_queued"))
-        audit_id = con.execute("SELECT last_insert_rowid()").fetchone()[0]
-    result = await request_device_action("run_shell_command:" + command, timeout=75)
-    outcome = "completed" if "Status: completed" in result else "failed_or_timeout"
-    with db() as con:
-        con.execute("UPDATE shell_audit SET outcome=? WHERE id=?", (outcome, audit_id))
-    return result
-
 
 @mcp.tool()
 async def bootstrap_freefall_android() -> str:
@@ -244,7 +219,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|run_shell_command:.{1,1000})$")
+    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120})$")
 
 @app.get("/health")
 def health():
