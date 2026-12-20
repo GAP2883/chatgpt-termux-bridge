@@ -6,6 +6,8 @@ This repository contains the HTTPS bridge server and the paired Android Termux p
 - The phone agent makes outbound HTTPS requests; no inbound phone port is required.
 - ChatGPT and the phone use separate secrets: `BRIDGE_API_KEY` and `DEVICE_TOKEN`.
 - Unknown actions are rejected by the phone agent.
+- Arbitrary Termux Bash commands require explicit approval for the exact command; the cloud tool records only a SHA-256 digest, length, timestamp, and outcome (not command text or output).
+- Shell commands run as the unprivileged Termux app user from its home directory, with bridge secrets removed from the child process environment. Common root-escalation and PRoot-entry commands are blocked.
 - The Octop installer is a dedicated fixed action. It does not accept shell commands and does not modify the separate Freefall project.
 - Keep all secrets private. Never commit `.env`, tokens, or credentials.
 
@@ -77,9 +79,9 @@ The phone agent currently implements:
 - `git_status`
 - `freefall_android_bootstrap` (fixed scaffold; existing files are not overwritten)
 - `octop_setup` (fixed Debian PRoot installer)
-- `run_shell_command:` followed by a narrowly allowlisted command only
+- `run_shell_command:` followed by a command of up to 1,000 characters, only when the caller supplies explicit approval for that exact command. Commands run through Bash without `sudo`/`su`/`tsu`/`doas` or PRoot root-entry commands. The agent removes bridge secrets from the child environment and returns bounded output. The cloud audit stores a command digest and metadata, not command text or output.
 
-Do not add arbitrary shell execution or weaken the allowlist.
+Never invoke the shell tool with approval unless the user has explicitly approved the exact command. This is powerful access to the Termux app user's files and network; review every command carefully. It is not Android root access or a security sandbox.
 
 ## Operational notes
 
