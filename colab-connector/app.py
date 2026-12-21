@@ -43,7 +43,7 @@ def _submit(action, args):
     if not event.wait(WAIT_SECONDS):
         with _lock:
             _jobs.pop(job_id, None)
-        raise TimeoutError("Colab agent did not respond within 150 seconds. Check that its setup cell is running.")
+        raise TimeoutError("Colab agent did not respond within 18 seconds. Check Drive access and the setup cell.")
     with _lock:
         _jobs.pop(job_id, None)
     result = job["result"] or {}
