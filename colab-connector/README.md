@@ -1,52 +1,34 @@
-# Google Colab Connector (personal MCP)
+# Google Colab Runtime Connector — no custom OAuth
 
-A personal, self-hosted MCP server for listing, reading, creating, editing, renaming and duplicating Google Colab notebooks stored in Google Drive.
+This version removes Google Cloud OAuth client credentials, refresh tokens and direct Drive API access.
 
-## Current scope
-- Lists files with the Google Colab MIME type.
-- Reads and writes notebook JSON (nbformat 4).
-- Creates, renames and duplicates notebooks.
-- Uses optimistic concurrency checks when saving.
-- Does not execute cells or control a live Colab runtime.
-- Does not delete Drive files.
+## How it works
+1. Deploy this MCP server on Render.
+2. Set one long random secret named CONNECTOR_TOKEN.
+3. Copy the contents of colab-agent.py into a cell in Google Colab and run it.
+4. Approve Colab's built-in Drive mount prompt. This is Google's normal interactive Colab authorization, not a custom OAuth app.
+5. Keep the cell running. ChatGPT can then manage .ipynb files under your mounted MyDrive.
 
-## Security
-This is a personal-use prototype, not a multi-tenant production service.
-- The Google OAuth refresh token belongs in Render environment variables only.
-- The MCP endpoint uses a long random URL query token because ChatGPT custom MCP setup can use "No authentication". Keep the full endpoint URL private.
-- The OAuth callback displays the refresh token once so it can be copied into Render secrets. Do not paste it into chat or commit it.
-- Google Drive scope is broad (`drive`) so this version can manage existing notebooks without a file-picker limitation. Google may show an unverified-app warning during testing. Use a private OAuth app and add your own Google account as a test user.
-- Do not use this prototype for other people's accounts or sensitive shared drives.
+The connector cannot browse Drive while the Colab agent is offline. It does not control the Colab browser UI or execute notebook cells. It manages notebook JSON files in the mounted Drive filesystem. After editing an open notebook file externally, reload it in the Colab UI to see changes.
 
-## Google Cloud setup
-1. Create/select a Google Cloud project.
-2. Enable Google Drive API.
-3. Configure OAuth consent screen as External (Testing) and add your own Google account as a test user.
-4. Create an OAuth Client ID of type Web application.
-5. Add the exact callback URL shown on the connector home page:
-   `https://YOUR-RENDER-SERVICE.onrender.com/auth/google/callback`
-6. Put the client ID and secret in Render environment variables.
-7. Open `/auth/google/start`, approve Drive access, copy the refresh token, and set it as `GOOGLE_REFRESH_TOKEN` in Render. Restart the service.
+## Render settings
+Root directory: colab-connector
+Build command: pip install -r requirements.txt
+Start command: uvicorn app:app --host 0.0.0.0 --port $PORT
+Health check: /healthz
+Environment variable: CONNECTOR_TOKEN (set one unique long random secret; do not commit it).
 
-## Deploy on Render
-- Runtime: Python
-- Root directory: `colab-connector`
-- Build: `pip install -r requirements.txt`
-- Start: `uvicorn app:app --host 0.0.0.0 --port $PORT`
-- Health check: `/healthz`
-
-Set `MCP_URL_TOKEN` and `APP_STATE_SECRET` to unique random values in Render. The MCP endpoint is:
-`https://YOUR-RENDER-SERVICE.onrender.com/mcp?key=YOUR_MCP_URL_TOKEN`
-
-In ChatGPT, if your plan/workspace supports custom MCP apps, add a custom MCP server using that URL and choose **No authentication**. The URL itself is a bearer secret.
+## ChatGPT MCP URL
+https://YOUR-SERVICE.onrender.com/mcp?key=YOUR_CONNECTOR_TOKEN
+Use a custom MCP connection with no separate authentication if supported by your ChatGPT account. The URL itself is a bearer secret.
 
 ## Tools
-- `list_notebooks`
-- `read_notebook`
-- `create_notebook`
-- `update_notebook`
-- `rename_notebook`
-- `duplicate_notebook`
+colab_status, list_notebooks, read_notebook, create_notebook, update_notebook, rename_notebook, duplicate_notebook, delete_notebook.
 
-## Notes
-Google Colab notebooks are Drive files. The connector handles the notebook file in Drive; it does not provide a Colab execution API. Free Render web services may sleep and have ephemeral storage, but this implementation keeps Google credentials in Render environment variables rather than local files.
+## Security
+- All paths are relative to MyDrive and traversal is rejected.
+- Only notebook files can be renamed, duplicated or deleted.
+- delete_notebook permanently deletes the named file. Confirm the exact path before using it.
+- Anyone with CONNECTOR_TOKEN can control notebook files in the connected runtime.
+- No general shell or arbitrary code execution tool is exposed.
+- Render free services may sleep and Colab sessions may disconnect.
