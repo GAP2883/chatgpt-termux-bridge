@@ -38,11 +38,23 @@ def perform(action, args):
         if not base.exists() or not base.is_dir():
             raise FileNotFoundError("Folder not found.")
         found = []
-        for p in base.rglob("*.ipynb"):
-            if len(found) >= 500:
+        started = time.monotonic()
+        truncated = False
+        for root, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in {"__pycache__", ".ipynb_checkpoints"}]
+            for name in files:
+                if name.lower().endswith(".ipynb"):
+                    p = pathlib.Path(root) / name
+                    try:
+                        found.append({"path": str(p.relative_to(MYDRIVE)), "name": p.name, "size": p.stat().st_size})
+                    except OSError:
+                        continue
+                    if len(found) >= 300 or time.monotonic() - started >= 8:
+                        truncated = True
+                        break
+            if truncated:
                 break
-            found.append({"path": str(p.relative_to(MYDRIVE)), "name": p.name, "size": p.stat().st_size})
-        return {"notebooks": found, "count": len(found)}
+        return {"notebooks": found, "count": len(found), "truncated": truncated}
     if action == "read_notebook":
         p = safe_path(args["path"])
         nb = check_notebook(json.loads(p.read_text(encoding="utf-8")))
