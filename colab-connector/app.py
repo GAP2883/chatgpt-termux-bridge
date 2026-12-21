@@ -16,7 +16,7 @@ mcp = FastMCP(APP_NAME)
 _jobs, _pending = {}, deque()
 _lock = threading.Lock()
 _agent = {"id": None, "last_seen": 0.0}
-WAIT_SECONDS = 150
+WAIT_SECONDS = 18
 
 
 def _token():
