@@ -1,80 +1,63 @@
 import json
 import os
 import secrets
-import threading
-import time
-import uuid
-from collections import deque
-from pathlib import PurePosixPath
+import urllib.error
+import urllib.request
 
 from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse
 
-APP_NAME = "Google Colab Runtime Connector"
+APP_NAME = "Google Drive Notebook Connector"
 mcp = FastMCP(APP_NAME)
-_jobs, _pending = {}, deque()
-_lock = threading.Lock()
-_agent = {"id": None, "last_seen": 0.0}
-WAIT_SECONDS = 18
 
 
-def _token():
-    token = os.getenv("CONNECTOR_TOKEN", "").strip()
-    if not token:
-        raise RuntimeError("CONNECTOR_TOKEN is missing in Render environment.")
-    return token
+def _drive_config():
+    url = os.getenv("DRIVE_SCRIPT_URL", "").strip()
+    secret = os.getenv("DRIVE_SCRIPT_SECRET", "").strip()
+    if not url or not secret:
+        raise RuntimeError("Drive connector is not configured. Deploy the Apps Script web app, then set DRIVE_SCRIPT_URL and DRIVE_SCRIPT_SECRET in Render.")
+    return url, secret
 
 
-def _authorized(request):
-    supplied = request.headers.get("authorization", "")
-    return secrets.compare_digest(supplied, "Bearer " + _token())
-
-
-def _submit(action, args):
-    job_id = uuid.uuid4().hex
-    event = threading.Event()
-    job = {"id": job_id, "action": action, "args": args, "event": event, "result": None}
-    with _lock:
-        if not _agent["last_seen"] or time.time() - _agent["last_seen"] > 45:
-            raise RuntimeError("No Colab runtime is connected. Run the connector agent cell in Colab.")
-        _jobs[job_id] = job
-        _pending.append(job_id)
-    if not event.wait(WAIT_SECONDS):
-        with _lock:
-            _jobs.pop(job_id, None)
-        raise TimeoutError("Colab agent did not respond within 18 seconds. Check Drive access and the setup cell.")
-    with _lock:
-        _jobs.pop(job_id, None)
-    result = job["result"] or {}
+def _submit(action, args=None):
+    url, secret = _drive_config()
+    payload = json.dumps({"secret": secret, "action": action, "args": args or {}}).encode("utf-8")
+    request = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:1500]
+        raise RuntimeError(f"Google Apps Script returned HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:
+        raise RuntimeError(f"Could not reach the Google Drive Apps Script: {exc}") from exc
     if not result.get("ok"):
-        raise RuntimeError(result.get("error", "Colab operation failed"))
+        raise RuntimeError(result.get("error", "Google Drive operation failed"))
     return result.get("data", {})
 
 
 @mcp.tool()
 def colab_status() -> dict:
-    """Check whether a Colab runtime bridge is connected."""
-    with _lock:
-        age = time.time() - _agent["last_seen"] if _agent["last_seen"] else None
-        return {"connected": bool(age is not None and age < 45), "agent_id": _agent["id"], "last_seen_seconds_ago": round(age, 1) if age is not None else None}
+    """Check whether the persistent Google Drive connector is configured and reachable."""
+    return _submit("status", {})
 
 
 @mcp.tool()
 def list_notebooks(folder: str = "") -> dict:
-    """List .ipynb files in the connected runtime's mounted Google Drive. Folder is relative to MyDrive."""
+    """List .ipynb files in Google Drive. Folder is relative to My Drive; empty means all of My Drive."""
     return _submit("list_notebooks", {"folder": folder})
 
 
 @mcp.tool()
 def read_notebook(path: str) -> dict:
-    """Read a notebook JSON document from mounted Google Drive. Path is relative to MyDrive."""
+    """Read a notebook JSON document from Google Drive. Path is relative to My Drive."""
     return _submit("read_notebook", {"path": path})
 
 
 @mcp.tool()
 def create_notebook(path: str, title: str = "New notebook") -> dict:
-    """Create an nbformat 4 notebook in mounted Google Drive. Path is relative to MyDrive and must end in .ipynb."""
+    """Create an nbformat 4 notebook in Google Drive. Path is relative to My Drive and must end in .ipynb."""
     return _submit("create_notebook", {"path": path, "title": title})
 
 
@@ -89,78 +72,31 @@ def update_notebook(path: str, notebook_json: str) -> dict:
 
 @mcp.tool()
 def rename_notebook(path: str, new_path: str) -> dict:
-    """Rename or move a notebook within mounted Google Drive. Paths are relative to MyDrive."""
+    """Rename or move a notebook within Google Drive. Paths are relative to My Drive."""
     return _submit("rename_notebook", {"path": path, "new_path": new_path})
 
 
 @mcp.tool()
 def duplicate_notebook(path: str, new_path: str) -> dict:
-    """Duplicate a notebook within mounted Google Drive."""
+    """Duplicate a notebook within Google Drive. Paths are relative to My Drive."""
     return _submit("duplicate_notebook", {"path": path, "new_path": new_path})
 
 
 @mcp.tool()
 def delete_notebook(path: str) -> dict:
-    """Permanently delete a notebook from mounted Google Drive. Use only after confirming the exact path."""
+    """Move the named notebook to Google Drive trash. Confirm the exact path before using."""
     return _submit("delete_notebook", {"path": path})
 
 
 @mcp.custom_route("/", methods=["GET"])
 async def home(request: Request):
-    return PlainTextResponse("Google Colab Runtime Connector is running. Run the agent setup cell in an active Colab notebook.")
+    return PlainTextResponse("Google Drive Notebook Connector is running. Configure the Apps Script URL and secret in Render.")
 
 
 @mcp.custom_route("/healthz", methods=["GET"])
 async def healthz(request: Request):
-    with _lock:
-        connected = bool(_agent["last_seen"] and time.time() - _agent["last_seen"] < 45)
-    return JSONResponse({"status": "ok", "service": APP_NAME, "colab_connected": connected, "token_configured": bool(os.getenv("CONNECTOR_TOKEN"))})
-
-
-@mcp.custom_route("/bridge/register", methods=["POST"])
-async def register(request: Request):
-    if not _authorized(request):
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
-    data = await request.json()
-    agent_id = str(data.get("agent_id", ""))[:100]
-    if not agent_id:
-        return JSONResponse({"error": "agent_id required"}, status_code=400)
-    with _lock:
-        _agent.update({"id": agent_id, "last_seen": time.time()})
-    return JSONResponse({"ok": True, "agent_id": agent_id})
-
-
-@mcp.custom_route("/bridge/poll", methods=["POST"])
-async def poll(request: Request):
-    if not _authorized(request):
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
-    data = await request.json()
-    with _lock:
-        if str(data.get("agent_id", "")) != _agent["id"]:
-            return JSONResponse({"error": "Agent is not registered"}, status_code=403)
-        _agent["last_seen"] = time.time()
-        while _pending:
-            job_id = _pending.popleft()
-            job = _jobs.get(job_id)
-            if job:
-                return JSONResponse({"job": {"id": job_id, "action": job["action"], "args": job["args"]}})
-    return JSONResponse({"job": None})
-
-
-@mcp.custom_route("/bridge/result", methods=["POST"])
-async def result(request: Request):
-    if not _authorized(request):
-        return JSONResponse({"error": "Unauthorized"}, status_code=401)
-    data = await request.json()
-    with _lock:
-        if str(data.get("agent_id", "")) != _agent["id"]:
-            return JSONResponse({"error": "Agent is not registered"}, status_code=403)
-        job = _jobs.get(str(data.get("job_id", "")))
-        if not job:
-            return JSONResponse({"error": "Job expired or unknown"}, status_code=404)
-        job["result"] = {"ok": bool(data.get("ok")), "data": data.get("data", {}), "error": str(data.get("error", ""))[:3000]}
-        job["event"].set()
-    return JSONResponse({"accepted": True})
+    configured = bool(os.getenv("DRIVE_SCRIPT_URL") and os.getenv("DRIVE_SCRIPT_SECRET"))
+    return JSONResponse({"status": "ok", "service": APP_NAME, "drive_script_configured": configured})
 
 
 mcp_app = mcp.streamable_http_app()
@@ -184,13 +120,10 @@ class AuthGate:
                 response = JSONResponse({"error": "Unauthorized"}, status_code=401)
                 await response(scope, receive, send)
                 return
-        if scope["type"] == "http" and scope.get("path", "").startswith("/mcp"):
-            # Render terminates TLS at its trusted proxy. Normalize the forwarded
-            # Host for the SDK's loopback-only default host guard after key validation.
-            headers = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"host"]
-            headers.append((b"host", b"localhost:8000"))
+            headers_list = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"host"]
+            headers_list.append((b"host", b"localhost:8000"))
             scope = dict(scope)
-            scope["headers"] = headers
+            scope["headers"] = headers_list
         await self.app(scope, receive, send)
 
 
