@@ -1,34 +1,30 @@
-# Google Colab Runtime Connector — no custom OAuth
+# Google Drive Notebook Connector (no Colab runtime)
 
-This version removes Google Cloud OAuth client credentials, refresh tokens and direct Drive API access.
+This version removes the always-running Colab notebook dependency. A Google Apps Script web app accesses the owner's Drive, while the existing Render service exposes the MCP tools.
 
-## How it works
-1. Deploy this MCP server on Render.
-2. Set one long random secret named CONNECTOR_TOKEN.
-3. Copy the contents of colab-agent.py into a cell in Google Colab and run it.
-4. Approve Colab's built-in Drive mount prompt. This is Google's normal interactive Colab authorization, not a custom OAuth app.
-5. Keep the cell running. ChatGPT can then manage .ipynb files under your mounted MyDrive.
+## One-time Google setup (no custom OAuth app)
+1. Open https://script.google.com and create a new project.
+2. Replace the editor contents with the code in drive-apps-script.gs from this folder.
+3. In Project Settings, add a Script Property named CONNECTOR_SECRET with a long random value. Keep it private.
+4. Select authorizeDriveAccess in the function dropdown and click Run. Approve Google's standard Drive permission prompt.
+5. Deploy > New deployment > Web app:
+   - Execute as: Me
+   - Who has access: Anyone
+6. Copy the deployed URL ending in /exec. Do not share the secret.
 
-The connector cannot browse Drive while the Colab agent is offline. It does not control the Colab browser UI or execute notebook cells. It manages notebook JSON files in the mounted Drive filesystem. After editing an open notebook file externally, reload it in the Colab UI to see changes.
+## Render environment
+Set these two variables on the existing google-colab-connector service:
+- DRIVE_SCRIPT_URL: the Apps Script web app /exec URL
+- DRIVE_SCRIPT_SECRET: the exact same secret as the Apps Script Script Property
 
-## Render settings
-Root directory: colab-connector
-Build command: pip install -r requirements.txt
-Start command: uvicorn app:app --host 0.0.0.0 --port $PORT
-Health check: /healthz
-Environment variable: CONNECTOR_TOKEN (set one unique long random secret; do not commit it).
+Keep the existing MCP_ACCESS_KEY unchanged. The Render MCP URL remains:
+https://google-colab-connector.onrender.com/mcp?key=YOUR_EXISTING_MCP_ACCESS_KEY
 
-## ChatGPT MCP URL
-https://YOUR-SERVICE.onrender.com/mcp?key=YOUR_CONNECTOR_TOKEN
-Use a custom MCP connection with no separate authentication if supported by your ChatGPT account. The URL itself is a bearer secret.
-
-## Tools
-colab_status, list_notebooks, read_notebook, create_notebook, update_notebook, rename_notebook, duplicate_notebook, delete_notebook.
-
-## Security
-- All paths are relative to MyDrive and traversal is rejected.
-- Only notebook files can be renamed, duplicated or deleted.
-- delete_notebook permanently deletes the named file. Confirm the exact path before using it.
-- Anyone with CONNECTOR_TOKEN can control notebook files in the connected runtime.
-- No general shell or arbitrary code execution tool is exposed.
-- Render free services may sleep and Colab sessions may disconnect.
+## Notes
+- The MCP tools retain their existing names: colab_status, list_notebooks, read_notebook, create_notebook, update_notebook, rename_notebook, duplicate_notebook, and delete_notebook.
+- Paths are relative to My Drive. Notebook operations are limited to .ipynb files.
+- Delete moves the notebook to Drive trash; it does not permanently erase it.
+- The Apps Script endpoint is publicly reachable but rejects requests without the secret. Treat the secret as a password.
+- Apps Script has execution and quota limits. Large Drive scans may be truncated at 300 notebooks or about 18 seconds.
+- Render free web services may sleep after inactivity and cold-start on the next request. For guaranteed always-on availability, use an always-on paid Render instance.
+- This connector edits notebook files; it does not start or execute notebook kernels.
