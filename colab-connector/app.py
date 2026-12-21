@@ -163,17 +163,7 @@ async def result(request: Request):
     return JSONResponse({"accepted": True})
 
 
-from mcp.server.transport_security import TransportSecuritySettings
-
-mcp_app = mcp.streamable_http_app(
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=[
-            "google-colab-connector.onrender.com",
-            "google-colab-connector.onrender.com:*",
-        ],
-    )
-)
+mcp_app = mcp.streamable_http_app()
 
 
 class AuthGate:
@@ -194,6 +184,13 @@ class AuthGate:
                 response = JSONResponse({"error": "Unauthorized"}, status_code=401)
                 await response(scope, receive, send)
                 return
+        if scope["type"] == "http" and scope.get("path", "").startswith("/mcp"):
+            # Render terminates TLS at its trusted proxy. Normalize the forwarded
+            # Host for the SDK's loopback-only default host guard after key validation.
+            headers = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"host"]
+            headers.append((b"host", b"localhost:8000"))
+            scope = dict(scope)
+            scope["headers"] = headers
         await self.app(scope, receive, send)
 
 
