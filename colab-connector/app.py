@@ -175,6 +175,10 @@ class AuthGate:
             from urllib.parse import parse_qs
             query = parse_qs(scope.get("query_string", b"").decode())
             supplied = (query.get("key") or [""])[0]
+            headers = {k.decode("latin1").lower(): v.decode("latin1") for k, v in scope.get("headers", [])}
+            authorization = headers.get("authorization", "")
+            if authorization.lower().startswith("bearer "):
+                supplied = authorization[7:].strip()
             expected = os.getenv("CONNECTOR_TOKEN", "")
             if not expected or not secrets.compare_digest(supplied, expected):
                 response = JSONResponse({"error": "Unauthorized"}, status_code=401)
