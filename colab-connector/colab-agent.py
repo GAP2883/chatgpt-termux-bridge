@@ -41,17 +41,21 @@ def perform(action, args):
         started = time.monotonic()
         truncated = False
         for root, dirs, files in os.walk(base):
+            # Enforce the time budget even in folders containing no notebooks.
+            if time.monotonic() - started >= 8 or len(found) >= 300:
+                truncated = True
+                break
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in {"__pycache__", ".ipynb_checkpoints"}]
             for name in files:
+                if time.monotonic() - started >= 8 or len(found) >= 300:
+                    truncated = True
+                    break
                 if name.lower().endswith(".ipynb"):
                     p = pathlib.Path(root) / name
                     try:
                         found.append({"path": str(p.relative_to(MYDRIVE)), "name": p.name, "size": p.stat().st_size})
                     except OSError:
                         continue
-                    if len(found) >= 300 or time.monotonic() - started >= 8:
-                        truncated = True
-                        break
             if truncated:
                 break
         return {"notebooks": found, "count": len(found), "truncated": truncated}
