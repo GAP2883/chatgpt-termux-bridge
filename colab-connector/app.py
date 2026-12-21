@@ -179,7 +179,7 @@ class AuthGate:
             authorization = headers.get("authorization", "")
             if authorization.lower().startswith("bearer "):
                 supplied = authorization[7:].strip()
-            expected = os.getenv("CONNECTOR_TOKEN", "")
+            expected = os.getenv("MCP_ACCESS_KEY", "").strip()
             if not expected or not secrets.compare_digest(supplied, expected):
                 response = JSONResponse({"error": "Unauthorized"}, status_code=401)
                 await response(scope, receive, send)
