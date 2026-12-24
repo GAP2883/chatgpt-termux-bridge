@@ -171,6 +171,30 @@ async def notebooklm_back() -> str:
     return await request_device_action("notebooklm_back", timeout=20)
 
 @mcp.tool()
+async def notebooklm_tap_text(target: str) -> str:
+    """Tap a visible NotebookLM UI control matching the supplied text or content label."""
+    import base64
+    target = (target or "").strip()
+    if not target or len(target) > 160:
+        return "Target must contain 1-160 characters."
+    encoded = base64.urlsafe_b64encode(target.encode("utf-8")).decode("ascii").rstrip("=")
+    return await request_device_action("notebooklm_tap_text:" + encoded, timeout=30)
+
+@mcp.tool()
+async def notebooklm_type_text(text: str) -> str:
+    """Enter text into the currently focused editable NotebookLM field."""
+    import base64
+    if len(text or "") > 4000:
+        return "Text input is limited to 4000 characters."
+    encoded = base64.urlsafe_b64encode((text or "").encode("utf-8")).decode("ascii").rstrip("=")
+    return await request_device_action("notebooklm_type_text:" + encoded, timeout=30)
+
+@mcp.tool()
+async def notebooklm_scroll() -> str:
+    """Scroll the visible NotebookLM screen forward by one page."""
+    return await request_device_action("notebooklm_scroll", timeout=25)
+
+@mcp.tool()
 async def battery_status() -> str:
     """Read the paired Android phone's battery status."""
     return await request_device_action("battery_status")
