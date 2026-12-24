@@ -80,12 +80,12 @@ class NotebookAccessibilityService : AccessibilityService() {
    val intent=packageManager.getLaunchIntentForPackage(notebookPackage) ?: throw IllegalStateException("NotebookLM app package not found")
    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); JSONObject().put("opened",true).put("package",notebookPackage)
   }
-  "dump" -> JSONObject().put("package",activePackage).put("nodes",tree())
-  "back" -> JSONObject().put("back",performGlobalAction(GLOBAL_ACTION_BACK))
+  "dump" -> { requireNotebook(); JSONObject().put("package",activePackage).put("nodes",tree()) }
+  "back" -> { requireNotebook(); JSONObject().put("back",performGlobalAction(GLOBAL_ACTION_BACK)) }
   "tap_text" -> { requireNotebook(); val t=req.optString("target"); if(t.isBlank()) throw IllegalArgumentException("target required"); JSONObject().put("clicked",clickText(t)).put("target",t) }
   "set_text" -> { requireNotebook(); JSONObject().put("updated",setText(req.optString("target"),req.optString("text"))) }
   "scroll" -> { requireNotebook(); JSONObject().put("scrolled",scroll()) }
-  "screenshot" -> screenshot()
+  "screenshot" -> { requireNotebook(); screenshot() }
   else -> throw IllegalArgumentException("Unsupported action")
  }
  private fun requireNotebook() { if(activePackage!=notebookPackage) throw IllegalStateException("NotebookLM is not foreground") }
