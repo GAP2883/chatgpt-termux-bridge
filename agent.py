@@ -19,6 +19,69 @@ def run_api(args, timeout=15):
         raise RuntimeError((p.stderr or p.stdout or "Command failed")[:1000])
     return p.stdout.strip()
 
+def adb_device_serial():
+    """Return the single online ADB device, auto-discovering this phone's changing
+    Wireless debugging port through mDNS when no device is currently connected."""
+    def online_devices():
+        output = run_api(["adb", "devices", "-l"], timeout=12)
+        found = []
+        for line in output.splitlines():
+            fields = line.split()
+            if len(fields) >= 2 and fields[1] == "device":
+                found.append(fields[0])
+        return output, found
+
+    output, found = online_devices()
+    if len(found) == 1:
+        return found[0]
+    if len(found) > 1:
+        raise RuntimeError("Multiple ADB devices are connected; disconnect extras so the intended phone is unambiguous.")
+
+    route = subprocess.run(
+        ["ip", "route", "get", "1.1.1.1"],
+        capture_output=True, text=True, timeout=8
+    )
+    match = re.search(r"\bsrc\s+(\d+\.\d+\.\d+\.\d+)", route.stdout)
+    local_ip = match.group(1) if match else None
+    if not local_ip:
+        raise RuntimeError("No online ADB device and could not determine this phone's local IP. Enable Wireless debugging and reconnect.")
+
+    mdns = subprocess.run(
+        ["adb", "mdns", "services"],
+        capture_output=True, text=True, timeout=12
+    )
+    if mdns.returncode != 0:
+        detail = (mdns.stderr or mdns.stdout or "mDNS discovery unavailable").strip()
+        raise RuntimeError("No online ADB device; mDNS discovery failed: " + detail[:400])
+
+    endpoints = set()
+    for line in mdns.stdout.splitlines():
+        if "_adb-tls-connect._tcp" not in line:
+            continue
+        endpoint = re.search(r"(\d+\.\d+\.\d+\.\d+):(\d+)", line)
+        if endpoint and endpoint.group(1) == local_ip:
+            endpoints.add(endpoint.group(0))
+    if len(endpoints) != 1:
+        raise RuntimeError(
+            "No online ADB device. Could not uniquely discover this phone's Wireless debugging port via mDNS. "
+            "Open Developer options > Wireless debugging and reconnect; current ADB list: " + output[:500]
+        )
+
+    endpoint = next(iter(endpoints))
+    connect = subprocess.run(
+        ["adb", "connect", endpoint],
+        capture_output=True, text=True, timeout=12
+    )
+    output, found = online_devices()
+    if endpoint in found:
+        return endpoint
+    detail = (connect.stdout or connect.stderr or output).strip()
+    raise RuntimeError("Automatic ADB reconnect to " + endpoint + " did not produce an online device: " + detail[:500])
+
+
+def adb_run(serial, args, timeout=15):
+    return run_api(["adb", "-s", serial, *args], timeout=timeout)
+
 def execute(action):
 
     # Fixed read-only Freefall repository inspection. No user-supplied paths or commands.
@@ -132,43 +195,48 @@ def execute(action):
         api("POST", f"/api/services/{service_name}/stop")
         return json.dumps(api("POST", f"/api/services/{service_name}/start"))
 
-    # Fixed NotebookLM Android controls. These use only the paired local ADB device;
-    # no arbitrary shell commands, package names, paths, or host/port values are accepted.
+    # Fixed NotebookLM Android controls. Device serial is discovered dynamically;
+    # Wireless debugging port changes are handled through local mDNS discovery.
     if action == "notebooklm_android_status":
+        serial = adb_device_serial()
         devices = run_api(["adb", "devices", "-l"], timeout=12)
-        model = run_api(["adb", "shell", "getprop", "ro.product.model"], timeout=12)
-        android = run_api(["adb", "shell", "getprop", "ro.build.version.release"], timeout=12)
-        packages = run_api(["adb", "shell", "pm", "list", "packages"], timeout=20)
+        model = adb_run(serial, ["shell", "getprop", "ro.product.model"], timeout=12)
+        android = adb_run(serial, ["shell", "getprop", "ro.build.version.release"], timeout=12)
+        packages = adb_run(serial, ["shell", "pm", "list", "packages"], timeout=20)
         package = "com.google.android.apps.labs.language.tailwind"
         installed = any(line.strip() == "package:" + package for line in packages.splitlines())
-        return json.dumps({"devices": devices, "model": model, "android": android,
+        return json.dumps({"device_serial": serial, "devices": devices, "model": model, "android": android,
                            "notebooklm_package": package, "notebooklm_installed": installed}, indent=2)
     if action == "notebooklm_open":
+        serial = adb_device_serial()
         package = "com.google.android.apps.labs.language.tailwind"
-        packages = run_api(["adb", "shell", "pm", "list", "packages", package], timeout=15)
+        packages = adb_run(serial, ["shell", "pm", "list", "packages", package], timeout=15)
         if "package:" + package not in packages:
             raise RuntimeError("NotebookLM Android package was not found. No app was launched.")
-        run_api(["adb", "shell", "monkey", "-p", package, "1"], timeout=15)
-        return "NotebookLM launch requested."
+        adb_run(serial, ["shell", "monkey", "-p", package, "1"], timeout=15)
+        return "NotebookLM launch requested on " + serial
     if action == "notebooklm_screen_dump":
-        result = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/notebooklm-window.xml"],
+        serial = adb_device_serial()
+        result = subprocess.run(["adb", "-s", serial, "shell", "uiautomator", "dump", "/sdcard/notebooklm-window.xml"],
                                 capture_output=True, text=True, timeout=25)
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "UIAutomator dump failed")[:800])
-        xml = run_api(["adb", "shell", "cat", "/sdcard/notebooklm-window.xml"], timeout=12)
+        xml = adb_run(serial, ["shell", "cat", "/sdcard/notebooklm-window.xml"], timeout=12)
         return xml[:3500]
     if action == "notebooklm_screenshot":
         from pathlib import Path
+        serial = adb_device_serial()
         output = Path.home() / "notebooklm-video-automation" / "output"
         output.mkdir(parents=True, exist_ok=True)
         remote = "/sdcard/notebooklm-screen.png"
-        run_api(["adb", "shell", "screencap", "-p", remote], timeout=20)
+        adb_run(serial, ["shell", "screencap", "-p", remote], timeout=20)
         local = output / "notebooklm-screen.png"
-        run_api(["adb", "pull", remote, str(local)], timeout=30)
-        return json.dumps({"saved": str(local), "bytes": local.stat().st_size})
+        adb_run(serial, ["pull", remote, str(local)], timeout=30)
+        return json.dumps({"device_serial": serial, "saved": str(local), "bytes": local.stat().st_size})
     if action == "notebooklm_back":
-        run_api(["adb", "shell", "input", "keyevent", "4"], timeout=12)
-        return "Android Back key sent."
+        serial = adb_device_serial()
+        adb_run(serial, ["shell", "input", "keyevent", "4"], timeout=12)
+        return "Android Back key sent to " + serial
 
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
