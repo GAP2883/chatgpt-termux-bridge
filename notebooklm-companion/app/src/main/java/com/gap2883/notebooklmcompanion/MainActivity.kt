@@ -23,6 +23,7 @@ class MainActivity : Activity() {
    token = bytes.joinToString("") { "%02x".format(it) }
    prefs.edit().putString("token", token).apply()
   }
+  val savedToken = token ?: throw IllegalStateException("Could not create local token")
   val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_HORIZONTAL; setPadding(28,36,28,28) }
   root.addView(TextView(this).apply { text="NotebookLM Companion"; textSize=24f })
   status = TextView(this).apply { textSize=16f; setPadding(0,24,0,16) }; root.addView(status)
