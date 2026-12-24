@@ -181,6 +181,22 @@ def execute(action):
         return json.dumps({"saved": str(local), "bytes": local.stat().st_size})
     if action == "notebooklm_back":
         return json.dumps(notebooklm_companion("back"))
+    if action == "notebooklm_scroll":
+        return json.dumps(notebooklm_companion("scroll"))
+    if action.startswith("notebooklm_tap_text:"):
+        import base64
+        encoded = action.split(":", 1)[1]
+        target = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("utf-8")
+        if not target or len(target) > 160:
+            raise ValueError("NotebookLM text selector must be 1-160 characters")
+        return json.dumps(notebooklm_companion("tap_text", target=target))
+    if action.startswith("notebooklm_type_text:"):
+        import base64
+        encoded = action.split(":", 1)[1]
+        value = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("utf-8")
+        if len(value) > 4000:
+            raise ValueError("NotebookLM text input is too long")
+        return json.dumps(notebooklm_companion("set_text", target="", text=value))
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
