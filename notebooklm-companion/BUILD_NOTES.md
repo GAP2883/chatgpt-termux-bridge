@@ -1,0 +1,1 @@
+The companion Android app is built by `.github/workflows/notebooklm-companion-android.yml` using GitHub Actions. The debug APK is an installable test build, not a Play Store release. Do not merge until the Actions build passes and the package ID is verified on the target phone.
