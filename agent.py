@@ -37,13 +37,23 @@ def adb_device_serial():
     if len(found) > 1:
         raise RuntimeError("Multiple ADB devices are connected; disconnect extras so the intended phone is unambiguous.")
 
-    route = subprocess.run(
-        ["ip", "route", "get", "1.1.1.1"],
+    interfaces = subprocess.run(
+        ["ip", "-o", "-4", "addr", "show"],
         capture_output=True, text=True, timeout=8
     )
-    match = re.search(r"\bsrc\s+(\d+\.\d+\.\d+\.\d+)", route.stdout)
-    local_ip = match.group(1) if match else None
-    if not local_ip:
+    local_ips = {
+        match.group(1) for match in re.finditer(r"\\binet\\s+(\\d+\\.\\d+\\.\\d+\\.\\d+)", interfaces.stdout)
+        if not match.group(1).startswith("127.")
+    }
+    if not local_ips:
+        route = subprocess.run(
+            ["ip", "route", "get", "1.1.1.1"],
+            capture_output=True, text=True, timeout=8
+        )
+        match = re.search(r"\\bsrc\\s+(\\d+\\.\\d+\\.\\d+\\.\\d+)", route.stdout)
+        if match:
+            local_ips.add(match.group(1))
+    if not local_ips:
         raise RuntimeError("No online ADB device and could not determine this phone's local IP. Enable Wireless debugging and reconnect.")
 
     mdns = subprocess.run(
@@ -59,7 +69,7 @@ def adb_device_serial():
         if "_adb-tls-connect._tcp" not in line:
             continue
         endpoint = re.search(r"(\d+\.\d+\.\d+\.\d+):(\d+)", line)
-        if endpoint and endpoint.group(1) == local_ip:
+        if endpoint and endpoint.group(1) in local_ips:
             endpoints.add(endpoint.group(0))
     if len(endpoints) != 1:
         raise RuntimeError(
