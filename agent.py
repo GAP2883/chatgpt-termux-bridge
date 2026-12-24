@@ -19,6 +19,33 @@ def run_api(args, timeout=15):
         raise RuntimeError((p.stderr or p.stdout or "Command failed")[:1000])
     return p.stdout.strip()
 
+def notebooklm_companion(action, **payload):
+    from pathlib import Path
+    token_file = Path.home() / ".config" / "notebooklm-companion" / "token"
+    if not token_file.is_file():
+        raise RuntimeError("NotebookLM Companion token is missing. Install the companion app, copy its token, and save it at ~/.config/notebooklm-companion/token")
+    token = token_file.read_text(encoding="utf-8").strip()
+    if len(token) < 32:
+        raise RuntimeError("NotebookLM Companion token file is invalid")
+    body = {"action": action, **payload}
+    try:
+        response = requests.post(
+            "http://127.0.0.1:8767/command",
+            json=body,
+            headers={"X-Companion-Token": token},
+            timeout=25,
+        )
+    except requests.RequestException as exc:
+        raise RuntimeError("NotebookLM Companion is not reachable. Open the companion app and enable its Accessibility Service: " + str(exc)[:300])
+    if response.status_code != 200:
+        try:
+            detail = response.json().get("error", response.text)
+        except Exception:
+            detail = response.text
+        raise RuntimeError("NotebookLM Companion error: " + str(detail)[:500])
+    return response.json()
+
+
 def execute(action):
 
     # Fixed read-only Freefall repository inspection. No user-supplied paths or commands.
@@ -132,44 +159,28 @@ def execute(action):
         api("POST", f"/api/services/{service_name}/stop")
         return json.dumps(api("POST", f"/api/services/{service_name}/start"))
 
-    # Fixed NotebookLM Android controls. These use only the paired local ADB device;
-    # no arbitrary shell commands, package names, paths, or host/port values are accepted.
+    # NotebookLM controls are routed through the on-device Accessibility companion.
+    # This avoids changing Wireless debugging ports and does not use ADB.
     if action == "notebooklm_android_status":
-        devices = run_api(["adb", "devices", "-l"], timeout=12)
-        model = run_api(["adb", "shell", "getprop", "ro.product.model"], timeout=12)
-        android = run_api(["adb", "shell", "getprop", "ro.build.version.release"], timeout=12)
-        packages = run_api(["adb", "shell", "pm", "list", "packages"], timeout=20)
-        package = "com.google.android.apps.labs.language.tailwind"
-        installed = any(line.strip() == "package:" + package for line in packages.splitlines())
-        return json.dumps({"devices": devices, "model": model, "android": android,
-                           "notebooklm_package": package, "notebooklm_installed": installed}, indent=2)
+        return json.dumps(notebooklm_companion("status"), indent=2)
     if action == "notebooklm_open":
-        package = "com.google.android.apps.labs.language.tailwind"
-        packages = run_api(["adb", "shell", "pm", "list", "packages", package], timeout=15)
-        if "package:" + package not in packages:
-            raise RuntimeError("NotebookLM Android package was not found. No app was launched.")
-        run_api(["adb", "shell", "monkey", "-p", package, "1"], timeout=15)
-        return "NotebookLM launch requested."
+        return json.dumps(notebooklm_companion("open"), indent=2)
     if action == "notebooklm_screen_dump":
-        result = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/notebooklm-window.xml"],
-                                capture_output=True, text=True, timeout=25)
-        if result.returncode != 0:
-            raise RuntimeError((result.stderr or result.stdout or "UIAutomator dump failed")[:800])
-        xml = run_api(["adb", "shell", "cat", "/sdcard/notebooklm-window.xml"], timeout=12)
-        return xml[:3500]
+        return json.dumps(notebooklm_companion("dump"), indent=2)[:12000]
     if action == "notebooklm_screenshot":
+        import base64
         from pathlib import Path
+        result = notebooklm_companion("screenshot")
+        encoded = result.get("png_base64", "")
+        if not encoded:
+            raise RuntimeError("Companion returned no screenshot data")
         output = Path.home() / "notebooklm-video-automation" / "output"
         output.mkdir(parents=True, exist_ok=True)
-        remote = "/sdcard/notebooklm-screen.png"
-        run_api(["adb", "shell", "screencap", "-p", remote], timeout=20)
         local = output / "notebooklm-screen.png"
-        run_api(["adb", "pull", remote, str(local)], timeout=30)
+        local.write_bytes(base64.b64decode(encoded))
         return json.dumps({"saved": str(local), "bytes": local.stat().st_size})
     if action == "notebooklm_back":
-        run_api(["adb", "shell", "input", "keyevent", "4"], timeout=12)
-        return "Android Back key sent."
-
+        return json.dumps(notebooklm_companion("back"))
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
