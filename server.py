@@ -147,22 +147,32 @@ async def bridge_agent_restart() -> str:
 
 @mcp.tool()
 async def notebooklm_android_status() -> str:
-    """Read ADB connection, Android version/model, and whether the fixed NotebookLM app package is installed."""
+    """Read NotebookLM Companion Accessibility Service status from its authenticated loopback API. Does not use ADB."""
+    return await request_device_action("notebooklm_android_status", timeout=35)
+
+@mcp.tool()
+async def notebooklm_companion_status() -> str:
+    """Read the installed NotebookLM Companion's accessibility connection, active package, and NotebookLM foreground status over its authenticated local API. No ADB required."""
     return await request_device_action("notebooklm_android_status", timeout=35)
 
 @mcp.tool()
 async def notebooklm_open() -> str:
-    """Open the installed NotebookLM Android app using its fixed package identifier."""
+    """Launch the fixed NotebookLM package through the installed Companion Accessibility Service; no ADB required."""
     return await request_device_action("notebooklm_open", timeout=30)
 
 @mcp.tool()
 async def notebooklm_screen_dump() -> str:
-    """Read the current Android accessibility/UIAutomator hierarchy as text; does not tap or type."""
+    """Read NotebookLM's current accessibility-node hierarchy through the installed Companion service. Requires NotebookLM to be foreground; read-only, no ADB."""
+    return await request_device_action("notebooklm_screen_dump", timeout=40)
+
+@mcp.tool()
+async def notebooklm_companion_dump() -> str:
+    """Read NotebookLM's current UI hierarchy through the Companion Accessibility Service. Read-only; does not tap, type, or use ADB."""
     return await request_device_action("notebooklm_screen_dump", timeout=40)
 
 @mcp.tool()
 async def notebooklm_screenshot() -> str:
-    """Capture the Android screen and save it to ~/notebooklm-video-automation/output/notebooklm-screen.png on the phone."""
+    """Capture the phone screen through the Companion Accessibility Service; no ADB required."""
     return await request_device_action("notebooklm_screenshot", timeout=45)
 
 @mcp.tool()
