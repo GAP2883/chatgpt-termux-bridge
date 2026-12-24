@@ -50,7 +50,7 @@ class MainActivity : Activity() {
  override fun onResume() { super.onResume(); if (::status.isInitialized) refresh() }
  private fun refresh() {
   val enabled=Settings.Secure.getString(contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-   ?.contains("$packageName/.NotebookAccessibilityService",true)==true
+   ?.contains("NotebookAccessibilityService",true)==true
   status.text=if(enabled) "Accessibility setting enabled. Local API starts when service connects." else "Accessibility service is not enabled."
  }
 }
