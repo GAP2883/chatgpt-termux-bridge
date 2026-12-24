@@ -94,6 +94,17 @@ When `~/my-mobile-render-cloud` is installed on the paired phone and its local d
 
 Service names are validated against `config/services.json`. These actions call only fixed loopback API paths and do not accept shell commands, arbitrary paths, hosts, or ports. The dashboard API must be running separately; these actions do not start or repair the dashboard itself.
 
+## NotebookLM Android controls
+
+The bridge includes fixed, allowlisted Android ADB actions for the NotebookLM workflow:
+- `notebooklm_android_status`: reports the connected ADB device, Android version/model, and checks the fixed NotebookLM package identifier.
+- `notebooklm_open`: launches only the fixed NotebookLM package `com.google.android.apps.labs.language.tailwind` when installed.
+- `notebooklm_screen_dump`: returns the current UIAutomator hierarchy as text (read-only).
+- `notebooklm_screenshot`: saves a screenshot to `~/notebooklm-video-automation/output/notebooklm-screen.png` on the phone.
+- `notebooklm_back`: sends the Android Back key.
+
+These actions require Android platform-tools (`adb`) installed in Termux and a connected, authorized wireless-debugging device. They do not accept shell text, arbitrary package names, arbitrary file paths, or remote hosts. Screen automation can be brittle, and NotebookLM does not expose a supported public API for generating Video Overviews; UI actions must be tested against the installed app and may require the user to complete sign-in or verification manually.
+
 ## Operational notes
 
 Android battery optimization may stop Termux in the background. Review device battery settings if the agent disconnects. This is a prototype; retain TLS, audit job outcomes, protect secrets, and use persistent storage for the bridge database where possible.

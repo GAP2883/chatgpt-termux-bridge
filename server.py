@@ -146,6 +146,31 @@ async def bridge_agent_restart() -> str:
     return await request_supervisor_action("restart", timeout=45)
 
 @mcp.tool()
+async def notebooklm_android_status() -> str:
+    """Read ADB connection, Android version/model, and whether the fixed NotebookLM app package is installed."""
+    return await request_device_action("notebooklm_android_status", timeout=35)
+
+@mcp.tool()
+async def notebooklm_open() -> str:
+    """Open the installed NotebookLM Android app using its fixed package identifier."""
+    return await request_device_action("notebooklm_open", timeout=30)
+
+@mcp.tool()
+async def notebooklm_screen_dump() -> str:
+    """Read the current Android accessibility/UIAutomator hierarchy as text; does not tap or type."""
+    return await request_device_action("notebooklm_screen_dump", timeout=40)
+
+@mcp.tool()
+async def notebooklm_screenshot() -> str:
+    """Capture the Android screen and save it to ~/notebooklm-video-automation/output/notebooklm-screen.png on the phone."""
+    return await request_device_action("notebooklm_screenshot", timeout=45)
+
+@mcp.tool()
+async def notebooklm_back() -> str:
+    """Send the Android Back key to the paired device."""
+    return await request_device_action("notebooklm_back", timeout=20)
+
+@mcp.tool()
 async def battery_status() -> str:
     """Read the paired Android phone's battery status."""
     return await request_device_action("battery_status")
@@ -280,7 +305,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect)$")
+    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back)$")
 
 @app.get("/health")
 def health():
