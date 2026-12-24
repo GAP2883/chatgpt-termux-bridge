@@ -132,6 +132,44 @@ def execute(action):
         api("POST", f"/api/services/{service_name}/stop")
         return json.dumps(api("POST", f"/api/services/{service_name}/start"))
 
+    # Fixed NotebookLM Android controls. These use only the paired local ADB device;
+    # no arbitrary shell commands, package names, paths, or host/port values are accepted.
+    if action == "notebooklm_android_status":
+        devices = run_api(["adb", "devices", "-l"], timeout=12)
+        model = run_api(["adb", "shell", "getprop", "ro.product.model"], timeout=12)
+        android = run_api(["adb", "shell", "getprop", "ro.build.version.release"], timeout=12)
+        packages = run_api(["adb", "shell", "pm", "list", "packages"], timeout=20)
+        package = "com.google.android.apps.labs.language.tailwind"
+        installed = any(line.strip() == "package:" + package for line in packages.splitlines())
+        return json.dumps({"devices": devices, "model": model, "android": android,
+                           "notebooklm_package": package, "notebooklm_installed": installed}, indent=2)
+    if action == "notebooklm_open":
+        package = "com.google.android.apps.labs.language.tailwind"
+        packages = run_api(["adb", "shell", "pm", "list", "packages", package], timeout=15)
+        if "package:" + package not in packages:
+            raise RuntimeError("NotebookLM Android package was not found. No app was launched.")
+        run_api(["adb", "shell", "monkey", "-p", package, "1"], timeout=15)
+        return "NotebookLM launch requested."
+    if action == "notebooklm_screen_dump":
+        result = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/notebooklm-window.xml"],
+                                capture_output=True, text=True, timeout=25)
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "UIAutomator dump failed")[:800])
+        xml = run_api(["adb", "shell", "cat", "/sdcard/notebooklm-window.xml"], timeout=12)
+        return xml[:3500]
+    if action == "notebooklm_screenshot":
+        from pathlib import Path
+        output = Path.home() / "notebooklm-video-automation" / "output"
+        output.mkdir(parents=True, exist_ok=True)
+        remote = "/sdcard/notebooklm-screen.png"
+        run_api(["adb", "shell", "screencap", "-p", remote], timeout=20)
+        local = output / "notebooklm-screen.png"
+        run_api(["adb", "pull", remote, str(local)], timeout=30)
+        return json.dumps({"saved": str(local), "bytes": local.stat().st_size})
+    if action == "notebooklm_back":
+        run_api(["adb", "shell", "input", "keyevent", "4"], timeout=12)
+        return "Android Back key sent."
+
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
