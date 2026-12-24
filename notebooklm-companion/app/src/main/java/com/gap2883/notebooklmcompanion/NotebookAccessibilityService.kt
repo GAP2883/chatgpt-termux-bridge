@@ -32,7 +32,13 @@ class NotebookAccessibilityService : AccessibilityService() {
   super.onServiceConnected()
   Thread({ serve() },"NotebookLM-Local-API").apply { isDaemon=true; start() }
  }
- override fun onAccessibilityEvent(event: AccessibilityEvent?) { activePackage=event?.packageName?.toString() ?: activePackage }
+ override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+  event?.packageName?.toString()?.takeIf { it.isNotBlank() }?.let { activePackage=it }
+  if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+      event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+   refreshForegroundPackage()
+  }
+ }
  override fun onInterrupt() {}
  override fun onDestroy() { try { server?.close() } catch (_:Exception) {}; shotExecutor.shutdownNow(); super.onDestroy() }
 
@@ -74,8 +80,7 @@ class NotebookAccessibilityService : AccessibilityService() {
   failure?.let { throw it }; return result
  }
  private fun dispatch(req:JSONObject):JSONObject = when(req.optString("action")) {
-  "status" -> JSONObject().put("accessibility_connected",true).put("active_package",activePackage)
-    .put("notebooklm_foreground",activePackage==notebookPackage).put("api","127.0.0.1:8767")
+  "status" -> foregroundSnapshot().put("accessibility_connected",true).put("api","127.0.0.1:8767")
   "open" -> {
    val intent=packageManager.getLaunchIntentForPackage(notebookPackage) ?: throw IllegalStateException("NotebookLM app package not found")
    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); JSONObject().put("opened",true).put("package",notebookPackage)
@@ -88,7 +93,37 @@ class NotebookAccessibilityService : AccessibilityService() {
   "screenshot" -> { requireNotebook(); screenshot() }
   else -> throw IllegalArgumentException("Unsupported action")
  }
- private fun requireNotebook() { if(activePackage!=notebookPackage) throw IllegalStateException("NotebookLM is not foreground") }
+ private fun refreshForegroundPackage(): String {
+  val activeRoot = try { windows.firstOrNull { it.isActive }?.root } catch (_:Exception) { null }
+  val root = activeRoot ?: try { rootInActiveWindow } catch (_:Exception) { null }
+  val detected = activeRoot?.packageName?.toString().orEmpty()
+   .ifBlank { root?.packageName?.toString().orEmpty() }
+  if (detected.isNotBlank()) activePackage = detected
+  return detected
+ }
+ private fun foregroundSnapshot(): JSONObject {
+  val allWindows = try { windows } catch (_:Exception) { emptyList() }
+  val activeWindow = allWindows.firstOrNull { it.isActive }
+  val activeRoot = try { activeWindow?.root } catch (_:Exception) { null }
+  val root = activeRoot ?: try { rootInActiveWindow } catch (_:Exception) { null }
+  val activeWindowPackage = activeRoot?.packageName?.toString().orEmpty()
+  val rootPackage = root?.packageName?.toString().orEmpty()
+  val detected = activeWindowPackage.ifBlank { rootPackage }.ifBlank { activePackage }
+  if (detected.isNotBlank()) activePackage = detected
+  return JSONObject()
+   .put("active_package",detected)
+   .put("notebooklm_foreground",detected==notebookPackage)
+   .put("active_window_package",activeWindowPackage)
+   .put("root_package",rootPackage)
+   .put("tracked_package",activePackage)
+   .put("window_count",allWindows.size)
+ }
+ private fun requireNotebook() {
+  val snapshot=foregroundSnapshot()
+  if(!snapshot.optBoolean("notebooklm_foreground")) {
+   throw IllegalStateException("NotebookLM is not foreground (detected: ${snapshot.optString("active_package","unknown")})")
+  }
+ }
  private fun tree():JSONArray {
   val out=JSONArray(); val root=rootInActiveWindow ?: return out
   val stack=java.util.ArrayDeque<AccessibilityNodeInfo>(); stack.add(root); var count=0
