@@ -31,7 +31,7 @@ class MainActivity : Activity() {
    text="Copy local access token"
    setOnClickListener {
     val cm=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("NotebookLM Companion token", token))
+    cm.setPrimaryClip(ClipData.newPlainText("NotebookLM Companion token", savedToken))
     status.text="Token copied. Save it in the Termux token file."
    }
   })
