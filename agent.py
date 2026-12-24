@@ -1,4 +1,4 @@
-import os, time, subprocess, requests, json, shutil
+import os, time, subprocess, requests, json, shutil, re
 from datetime import datetime
 
 BASE = os.environ.get("BRIDGE_URL", "").rstrip("/")
