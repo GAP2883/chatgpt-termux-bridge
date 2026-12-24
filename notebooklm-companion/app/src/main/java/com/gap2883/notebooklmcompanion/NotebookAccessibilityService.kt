@@ -50,7 +50,7 @@ class NotebookAccessibilityService : AccessibilityService() {
     val header=ByteArrayOutputStream(); var matched=0; val marker=byteArrayOf(13,10,13,10)
     while(header.size()<16384 && matched<4) { val b=input.read(); if(b<0) break; header.write(b); matched=if(b==marker[matched]) matched+1 else if(b==13) 1 else 0 }
     val headerText=header.toString("UTF-8")
-    val len=Regex("(?im)^Content-Length:\\s*(\\d+)").find(headerText)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val len=Regex("""(?im)^Content-Length:\s*(\d+)""").find(headerText)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     if(len !in 0..65536) throw IllegalArgumentException("Invalid body length")
     val body=ByteArray(len); var off=0
     while(off<len) { val n=input.read(body,off,len-off); if(n<0) break; off+=n }
