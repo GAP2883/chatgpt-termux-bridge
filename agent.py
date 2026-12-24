@@ -42,7 +42,7 @@ def adb_device_serial():
         capture_output=True, text=True, timeout=8
     )
     local_ips = {
-        match.group(1) for match in re.finditer(r"\\binet\\s+(\\d+\\.\\d+\\.\\d+\\.\\d+)", interfaces.stdout)
+        match.group(1) for match in re.finditer(r"\binet\s+(\d+\.\d+\.\d+\.\d+)", interfaces.stdout)
         if not match.group(1).startswith("127.")
     }
     if not local_ips:
@@ -50,7 +50,7 @@ def adb_device_serial():
             ["ip", "route", "get", "1.1.1.1"],
             capture_output=True, text=True, timeout=8
         )
-        match = re.search(r"\\bsrc\\s+(\\d+\\.\\d+\\.\\d+\\.\\d+)", route.stdout)
+        match = re.search(r"\bsrc\s+(\d+\.\d+\.\d+\.\d+)", route.stdout)
         if match:
             local_ips.add(match.group(1))
     if not local_ips:
