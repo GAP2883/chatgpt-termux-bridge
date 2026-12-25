@@ -158,21 +158,21 @@ class NotebookAccessibilityService : AccessibilityService() {
   if(value.isEmpty()) throw IllegalArgumentException("text required")
   if(value.length>4000) throw IllegalArgumentException("text exceeds 4000 characters")
   val root=rootInActiveWindow ?: throw IllegalStateException("NotebookLM window is unavailable")
-  val focused=try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (_:Exception) { null }
-  val target=focused ?: findEditable(root)
-  if(target==null) throw IllegalStateException("No focused input field. Tap the intended NotebookLM editor first.")
+  // Never guess which field to edit: require the user/agent to focus the intended field first.
+  val target=try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (_:Exception) { null }
+   ?: throw IllegalStateException("No focused input field. Tap the intended NotebookLM editor first.")
   if(target.isEditable) {
    val args=android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value) }
    if(target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))
     return JSONObject().put("typed",true).put("method","set_text").put("field",target.className?.toString().orEmpty())
   }
-  val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+  val clipboard=getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
   val previous=try { if(clipboard.hasPrimaryClip()) clipboard.primaryClip else null } catch (_:Exception) { null }
-  val clip=android.content.ClipData.newPlainText("NotebookLM input",value)
-  clipboard.setPrimaryClip(clip)
+  clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NotebookLM input",value))
   val pasted=try { target.performAction(AccessibilityNodeInfo.ACTION_PASTE) } finally {
    try {
-    if(previous!=null) clipboard.setPrimaryClip(previous) else clipboard.clearPrimaryClip()
+    if(previous!=null) clipboard.setPrimaryClip(previous)
+    else clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
    } catch (_:Exception) {}
   }
   if(!pasted) throw IllegalStateException("Paste was not accepted. Tap the NotebookLM text editor and retry.")
