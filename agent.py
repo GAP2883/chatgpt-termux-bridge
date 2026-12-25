@@ -196,7 +196,7 @@ def execute(action):
         value = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("utf-8")
         if len(value) > 4000:
             raise ValueError("NotebookLM text input is too long")
-        return json.dumps(notebooklm_companion("set_text", target="", text=value))
+        return json.dumps(notebooklm_companion("type_text", text=value))
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
