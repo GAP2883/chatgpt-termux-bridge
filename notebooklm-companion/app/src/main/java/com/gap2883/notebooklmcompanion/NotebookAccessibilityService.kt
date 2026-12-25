@@ -89,6 +89,7 @@ class NotebookAccessibilityService : AccessibilityService() {
   "back" -> { requireNotebook(); JSONObject().put("back",performGlobalAction(GLOBAL_ACTION_BACK)) }
   "tap_text" -> { requireNotebook(); val t=req.optString("target"); if(t.isBlank()) throw IllegalArgumentException("target required"); JSONObject().put("clicked",clickText(t)).put("target",t) }
   "set_text" -> { requireNotebook(); JSONObject().put("updated",setText(req.optString("target"),req.optString("text"))) }
+  "type_text" -> { requireNotebook(); typeText(req.optString("text")) }
   "scroll" -> { requireNotebook(); JSONObject().put("scrolled",scroll()) }
   "screenshot" -> { requireNotebook(); screenshot() }
   else -> throw IllegalArgumentException("Unsupported action")
@@ -152,6 +153,30 @@ class NotebookAccessibilityService : AccessibilityService() {
   val node=candidates.firstOrNull { it.isEditable } ?: findEditable(root) ?: return false
   val args=android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value) }
   return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+ }
+ private fun typeText(value:String):JSONObject {
+  if(value.isEmpty()) throw IllegalArgumentException("text required")
+  if(value.length>4000) throw IllegalArgumentException("text exceeds 4000 characters")
+  val root=rootInActiveWindow ?: throw IllegalStateException("NotebookLM window is unavailable")
+  val focused=try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (_:Exception) { null }
+  val target=focused ?: findEditable(root)
+  if(target==null) throw IllegalStateException("No focused input field. Tap the intended NotebookLM editor first.")
+  if(target.isEditable) {
+   val args=android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value) }
+   if(target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))
+    return JSONObject().put("typed",true).put("method","set_text").put("field",target.className?.toString().orEmpty())
+  }
+  val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+  val previous=try { if(clipboard.hasPrimaryClip()) clipboard.primaryClip else null } catch (_:Exception) { null }
+  val clip=android.content.ClipData.newPlainText("NotebookLM input",value)
+  clipboard.setPrimaryClip(clip)
+  val pasted=try { target.performAction(AccessibilityNodeInfo.ACTION_PASTE) } finally {
+   try {
+    if(previous!=null) clipboard.setPrimaryClip(previous) else clipboard.clearPrimaryClip()
+   } catch (_:Exception) {}
+  }
+  if(!pasted) throw IllegalStateException("Paste was not accepted. Tap the NotebookLM text editor and retry.")
+  return JSONObject().put("typed",true).put("method","paste").put("field",target.className?.toString().orEmpty())
  }
  private fun findEditable(n:AccessibilityNodeInfo):AccessibilityNodeInfo? {
   if(n.isEditable && n.isEnabled) return n
