@@ -450,6 +450,74 @@ PY
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop chat inspection failed")[-1800:])
         return result.stdout[:6500] or "(diagnostic returned no output)"
+    if action == "fce_doctor":
+        from pathlib import Path
+        import sys
+        root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
+        if not root.is_dir() or not (root / "fce").is_dir():
+            raise RuntimeError("The fixed ~/Freefall-Cinematic-Engine project was not found.")
+        result = subprocess.run(
+            [sys.executable, "-m", "fce", "doctor", "--path", str(root)],
+            cwd=str(root), capture_output=True, text=True, timeout=35
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "FCE doctor failed")[-1200:])
+        return result.stdout[-3000:] or "FCE doctor completed with no report."
+
+    if action.startswith("fce_storyboard_import:"):
+        import re
+        import sys
+        from pathlib import Path
+        payload_id = action.split(":", 1)[1]
+        if not re.fullmatch(r"[0-9a-f]{32}", payload_id):
+            raise ValueError("Invalid FCE storyboard transfer id.")
+        response = SESSION.get(
+            BASE + "/device/fce/storyboards/" + payload_id,
+            headers=HEADERS, timeout=30
+        )
+        response.raise_for_status()
+        payload = response.json()
+        slug = payload.get("project_slug", "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", slug):
+            raise ValueError("Server returned an unsafe FCE project slug.")
+        root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
+        if not root.is_dir() or not (root / "fce").is_dir():
+            raise RuntimeError("The fixed ~/Freefall-Cinematic-Engine project was not found.")
+        project = (root / "projects" / slug).resolve()
+        if not project.is_relative_to(root / "projects") or not project.is_dir():
+            raise RuntimeError("The requested existing FCE project folder was not found or resolved outside projects/.")
+        encoded_plan = payload.get("storyboard_json")
+        if not isinstance(encoded_plan, str) or len(encoded_plan.encode("utf-8")) > 512000:
+            raise ValueError("Storyboard payload is missing or exceeds 512 KB.")
+        plan = json.loads(encoded_plan)
+        if not isinstance(plan, dict) or plan.get("schema_version") != "fce.storyboard.v1":
+            raise ValueError("Unsupported FCE storyboard schema.")
+        destination = project / ("storyboard-bridge-" + payload_id[:8] + ".json")
+        if destination.exists():
+            raise FileExistsError("Refusing to overwrite existing storyboard: " + destination.name)
+        with destination.open("x", encoding="utf-8") as handle:
+            json.dump(plan, handle, ensure_ascii=False, indent=2)
+            handle.write("\\n")
+        try:
+            check = subprocess.run(
+                [sys.executable, "-m", "fce_storyboard", "validate", str(destination)],
+                cwd=str(root), capture_output=True, text=True, timeout=45
+            )
+            if check.returncode != 0:
+                destination.unlink(missing_ok=True)
+                raise RuntimeError("FCE storyboard validation failed: " + (check.stderr or check.stdout)[-1200:])
+        except Exception:
+            destination.unlink(missing_ok=True)
+            raise
+        return json.dumps({
+            "status": "IMPORTED_AND_VALIDATED",
+            "project": str(project),
+            "storyboard": str(destination),
+            "validation": check.stdout.strip(),
+            "original_files_overwritten": False
+        }, ensure_ascii=False, indent=2)
+
+
     raise ValueError("Action is not allowlisted")
 
 def main():
