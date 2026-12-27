@@ -385,8 +385,38 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
     """Run one explicitly approved Termux task: storage_summary, notify_test, show Octop initialization help, or inspect Octop provider code in Debian PRoot. No arbitrary shell commands are accepted."""
     return await request_device_action(task)
 
+
+@mcp.tool()
+async def fce_source_list() -> str:
+    """List bounded, non-sensitive text source files in the fixed ~/Freefall-Cinematic-Engine project. Read-only; excludes environments, generated media, caches and secret-looking files."""
+    return await request_device_action("fce_source_list", timeout=60)
+
+
+@mcp.tool()
+async def fce_source_read(path: str, offset: int = 0) -> str:
+    """Read one bounded chunk (2,600 characters) from an allowlisted text source file under ~/Freefall-Cinematic-Engine. Use fce_source_list first; no arbitrary filesystem access."""
+    import base64
+    import re
+    from pathlib import PurePosixPath
+    if not isinstance(path, str) or len(path) > 400 or not path or "\\" in path:
+        return "Invalid relative FCE source path."
+    rel = PurePosixPath(path)
+    if rel.is_absolute() or any(part in ("", ".", "..") for part in rel.parts):
+        return "Unsafe relative FCE source path."
+    allowed = {".py", ".toml", ".md", ".json", ".txt", ".yml", ".yaml", ".ini", ".cfg"}
+    excluded = {".git", ".venv", "__pycache__", "exports", "output", "outputs", "logs", "cache", ".pytest_cache", "node_modules"}
+    if rel.suffix.lower() not in allowed or any(part in excluded or (part.startswith(".") and part != ".github") for part in rel.parts):
+        return "Path is outside the FCE source allowlist."
+    if any(token in rel.name.lower() for token in ("secret", "token", "credential", "password", ".env")):
+        return "Sensitive-looking filenames cannot be exported."
+    if not isinstance(offset, int) or offset < 0 or offset > 99999999:
+        return "Invalid source character offset."
+    encoded = base64.urlsafe_b64encode(path.encode("utf-8")).decode("ascii").rstrip("=")
+    return await request_device_action(f"fce_source_read:{encoded}:{offset}", timeout=60)
+
+
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_doctor|fce_storyboard_import:[0-9a-f]{32})$")
+    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():
