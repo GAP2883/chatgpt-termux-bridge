@@ -518,6 +518,68 @@ PY
         }, ensure_ascii=False, indent=2)
 
 
+
+    # Read-only, bounded source inventory for the fixed FCE project.
+    if action == "fce_source_list":
+        from pathlib import Path
+        root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
+        if not root.is_dir() or not (root / "fce").is_dir():
+            raise RuntimeError("The fixed ~/Freefall-Cinematic-Engine project was not found.")
+        allowed = {".py", ".toml", ".md", ".json", ".txt", ".yml", ".yaml", ".ini", ".cfg"}
+        excluded = {".git", ".venv", "__pycache__", "exports", "output", "outputs", "logs", "cache", ".pytest_cache", "node_modules"}
+        rows = []
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.is_symlink():
+                continue
+            rel = path.relative_to(root)
+            if any(part in excluded or part.startswith(".") and part not in {".github"} for part in rel.parts):
+                continue
+            if path.suffix.lower() not in allowed:
+                continue
+            if any(token in path.name.lower() for token in ("secret", "token", "credential", "password", ".env")):
+                continue
+            size = path.stat().st_size
+            if size > 512000:
+                continue
+            rows.append({"path": rel.as_posix(), "bytes": size})
+            if len(rows) >= 160:
+                break
+        return json.dumps({"root": "~/Freefall-Cinematic-Engine", "files": rows,
+                           "count": len(rows), "read_only": True}, ensure_ascii=False)
+
+    if action.startswith("fce_source_read:"):
+        import base64
+        import re
+        from pathlib import Path
+        encoded, separator, offset_text = action[len("fce_source_read:"):].partition(":")
+        if not separator or not re.fullmatch(r"[A-Za-z0-9_-]{1,500}", encoded):
+            raise ValueError("Invalid FCE source path token.")
+        if not re.fullmatch(r"0|[1-9][0-9]{0,7}", offset_text):
+            raise ValueError("Invalid source character offset.")
+        relative = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("utf-8")
+        rel = Path(relative)
+        if rel.is_absolute() or not rel.parts or any(part in ("", ".", "..") for part in rel.parts):
+            raise ValueError("Unsafe relative source path.")
+        allowed = {".py", ".toml", ".md", ".json", ".txt", ".yml", ".yaml", ".ini", ".cfg"}
+        excluded = {".git", ".venv", "__pycache__", "exports", "output", "outputs", "logs", "cache", ".pytest_cache", "node_modules"}
+        if rel.suffix.lower() not in allowed or any(part in excluded or part.startswith(".") and part != ".github" for part in rel.parts):
+            raise ValueError("This path is outside the FCE source allowlist.")
+        if any(token in rel.name.lower() for token in ("secret", "token", "credential", "password", ".env")):
+            raise ValueError("Sensitive-looking filenames cannot be exported.")
+        root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
+        target = (root / rel).resolve()
+        if not target.is_relative_to(root) or not target.is_file() or target.is_symlink():
+            raise RuntimeError("FCE source file not found or resolved outside the project.")
+        if target.stat().st_size > 512000:
+            raise ValueError("Source file exceeds the 512 KB per-file limit.")
+        text = target.read_text(encoding="utf-8")
+        offset = int(offset_text)
+        chunk = text[offset:offset + 2600]
+        next_offset = offset + len(chunk)
+        return json.dumps({"path": rel.as_posix(), "offset": offset,
+                           "next_offset": next_offset if next_offset < len(text) else None,
+                           "total_chars": len(text), "content": chunk}, ensure_ascii=False)
+
     raise ValueError("Action is not allowlisted")
 
 def main():
