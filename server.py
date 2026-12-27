@@ -1,4 +1,4 @@
-import os, sqlite3, time, uuid, asyncio
+import os, sqlite3, time, uuid, asyncio, re
 from contextlib import contextmanager, asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -73,6 +73,10 @@ def init_db():
         con.execute("""CREATE TABLE IF NOT EXISTS supervisor_jobs (
             id TEXT PRIMARY KEY, action TEXT NOT NULL, status TEXT NOT NULL,
             created REAL NOT NULL, updated REAL NOT NULL, result TEXT
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS fce_storyboards (
+            id TEXT PRIMARY KEY, project_slug TEXT NOT NULL, payload TEXT NOT NULL,
+            status TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL
         )""")
 
 @app.get("/")
@@ -324,6 +328,59 @@ async def git_status() -> str:
     return await request_device_action("git_status")
 
 @mcp.tool()
+async def fce_phone_doctor() -> str:
+    """Run the fixed, read-only FCE doctor on ~/Freefall-Cinematic-Engine. Reports dependencies and phone resources; does not render or modify project files."""
+    return await request_device_action("fce_doctor", timeout=45)
+
+
+@mcp.tool()
+async def fce_storyboard_send(project_slug: str, storyboard_json: str) -> str:
+    """Securely transfer a director-authored FCE storyboard JSON to the fixed ~/Freefall-Cinematic-Engine/projects/<project_slug> folder. The phone validates it with fce-storyboard before reporting success. Refuses unsafe project names and oversized or malformed storyboards; never overwrites files."""
+    import json as _json
+    import re as _re
+
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{1,48}", project_slug or ""):
+        return "Invalid project slug. Use 1-48 letters, digits, underscores or hyphens."
+    if not isinstance(storyboard_json, str) or len(storyboard_json.encode("utf-8")) > 512000:
+        return "Storyboard payload exceeds the 512 KB limit."
+    try:
+        plan = _json.loads(storyboard_json)
+    except Exception as exc:
+        return f"Storyboard JSON is invalid: {str(exc)[:200]}"
+    if not isinstance(plan, dict) or plan.get("schema_version") != "fce.storyboard.v1":
+        return "Unsupported storyboard schema; expected fce.storyboard.v1."
+    scenes = plan.get("scenes")
+    if not isinstance(scenes, list) or not scenes or len(scenes) > 100:
+        return "Storyboard must contain 1-100 scenes."
+    shots = sum(len(scene.get("shots", [])) for scene in scenes if isinstance(scene, dict) and isinstance(scene.get("shots", []), list))
+    if shots < 1 or shots > 500:
+        return "Storyboard must contain 1-500 shots."
+    payload_id = uuid.uuid4().hex
+    now = time.time()
+    action = "fce_storyboard_import:" + payload_id
+    with db() as con:
+        con.execute(
+            "INSERT INTO fce_storyboards VALUES (?, ?, ?, 'queued', ?, ?)",
+            (payload_id, project_slug, storyboard_json, now, now)
+        )
+        con.execute(
+            "INSERT INTO jobs VALUES (?, ?, 'queued', ?, ?, NULL)",
+            (str(uuid.uuid4()), action, now, now)
+        )
+        job_row = con.execute("SELECT id FROM jobs WHERE action=? AND created=?", (action, now)).fetchone()
+    if not job_row:
+        return "Storyboard was stored but the phone job could not be queued."
+    job_id = job_row["id"]
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        with db() as con:
+            row = con.execute("SELECT status, result FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row and row["status"] in ("completed", "failed"):
+            return f"Phone import status: {row['status']}\\n{row['result'] or ''}"
+        await asyncio.sleep(1)
+    return f"Storyboard queued (transfer id {payload_id}), but the phone has not responded yet. Keep the Termux agent running and check bridge status."
+
+@mcp.tool()
 async def run_approved_task(task: Literal["storage_summary", "notify_test", "octop_init_help", "octop_provider_diagnostic"]) -> str:
     """Run one explicitly approved Termux task: storage_summary, notify_test, show Octop initialization help, or inspect Octop provider code in Debian PRoot. No arbitrary shell commands are accepted."""
     return await request_device_action(task)
@@ -406,6 +463,26 @@ def get_supervisor_job(job_id: str, x_bridge_key: str | None = Header(default=No
     if not row:
         raise HTTPException(404, "Supervisor job not found")
     return dict(row)
+
+
+
+@app.get("/device/fce/storyboards/{payload_id}")
+def device_get_fce_storyboard(payload_id: str, x_device_token: str | None = Header(default=None)):
+    auth_device(x_device_token)
+    if not re.fullmatch(r"[0-9a-f]{32}", payload_id or ""):
+        raise HTTPException(400, "Invalid storyboard transfer id")
+    with db() as con:
+        row = con.execute(
+            "SELECT project_slug, payload, status FROM fce_storyboards WHERE id=?",
+            (payload_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Storyboard payload not found")
+        con.execute(
+            "UPDATE fce_storyboards SET status='transferred', updated=? WHERE id=?",
+            (time.time(), payload_id)
+        )
+    return {"project_slug": row["project_slug"], "storyboard_json": row["payload"]}
 
 
 @app.get("/device/next")
