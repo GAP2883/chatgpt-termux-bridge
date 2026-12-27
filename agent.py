@@ -567,8 +567,11 @@ PY
         if any(token in rel.name.lower() for token in ("secret", "token", "credential", "password", ".env")):
             raise ValueError("Sensitive-looking filenames cannot be exported.")
         root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
-        target = (root / rel).resolve()
-        if not target.is_relative_to(root) or not target.is_file() or target.is_symlink():
+        candidate = root / rel
+        if candidate.is_symlink():
+            raise ValueError("Symbolic links cannot be exported.")
+        target = candidate.resolve()
+        if not target.is_relative_to(root) or not target.is_file():
             raise RuntimeError("FCE source file not found or resolved outside the project.")
         if target.stat().st_size > 512000:
             raise ValueError("Source file exceeds the 512 KB per-file limit.")
