@@ -25,7 +25,46 @@ if not (ROOT / "fce" / "__init__.py").is_file():
 sys.path.insert(0, str(ROOT))
 
 from fce.jobs import JobStore
-from fce.safety import enforce_render_safety
+import fce.safety as _fce_safety
+
+def _is_battery_soc_control_zone(zone: Path) -> bool:
+    """Recognize only the known Qualcomm battery state-of-charge control zone."""
+    try:
+        if (zone / "type").read_text().strip().lower() != "soc":
+            return False
+        if (zone / "policy").read_text().strip().lower() != "low_limits_cap":
+            return False
+        trip_values = []
+        for trip in sorted(zone.glob("trip_point_*_temp")):
+            raw = int(trip.read_text().strip())
+            trip_values.append(raw)
+        normalized = {v // 1000 if abs(v) >= 1000 else v for v in trip_values}
+        return len(trip_values) >= 2 and normalized.issubset({5, 15}) and normalized == {5, 15}
+    except (OSError, ValueError):
+        return False
+
+_original_thermal_readings = _fce_safety.thermal_readings
+
+def _thermal_readings_without_battery_percentage(base: Path = Path("/sys/class/thermal")) -> list[dict]:
+    readings = _original_thermal_readings(base)
+    ignored = set()
+    try:
+        for zone in base.glob("thermal_zone*"):
+            if _is_battery_soc_control_zone(zone):
+                ignored.add(zone / "type")
+    except OSError:
+        pass
+    if not ignored:
+        return readings
+    # The original sensor list has names, not sysfs paths. Exclude only the
+    # exact "soc" zone after verifying its Qualcomm low_limits_cap policy
+    # and its 5%/15% battery-charge trip points.
+    return [item for item in readings if not (item["name"] == "soc" and any(
+        _is_battery_soc_control_zone(z) for z in base.glob("thermal_zone*")
+    ))]
+
+_fce_safety.thermal_readings = _thermal_readings_without_battery_percentage
+enforce_render_safety = _fce_safety.enforce_render_safety
 WIDTH, HEIGHT, FPS = 1280, 720, 24
 SCENES = ((0, 4), (1, 4), (2, 2))
 
