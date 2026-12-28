@@ -560,7 +560,8 @@ def device_next(x_device_token: str | None = Header(default=None)):
 
 class JobResult(BaseModel):
     status: str = Field(..., pattern="^(completed|failed)$")
-    result: str = Field("", max_length=4000)
+    # FCE media-review contact sheets are base64 JPEGs; keep this aligned with SupervisorJobResult.
+    result: str = Field("", max_length=240000)
 
 @app.post("/device/jobs/{job_id}/result")
 def finish_job(job_id: str, body: JobResult, x_device_token: str | None = Header(default=None)):
