@@ -484,7 +484,7 @@ async def fce_get_latest_v7_image():
         data = path.read_bytes()
     except OSError:
         return "No V7 image was uploaded. Run fce_share_v7_image first."
-    if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "The uploaded V7 image failed PNG validation. Upload it again."
     return Image(data=data, format="png")
 
@@ -657,7 +657,7 @@ async def device_upload_fce_v7_image(request: Request, x_device_token: str | Non
     body = await request.body()
     if not body or len(body) > MEDIA_MAX_BYTES:
         raise HTTPException(413, "Image must be between 1 byte and 8 MB")
-    if not body.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not body.startswith(b"\x89PNG\r\n\x1a\n"):
         raise HTTPException(415, "Invalid PNG signature")
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     destination = MEDIA_DIR / "fce-v7-latest.png"
