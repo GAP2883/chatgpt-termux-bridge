@@ -146,7 +146,7 @@ def execute(action):
         if size <= 0 or size > 8 * 1024 * 1024:
             raise RuntimeError("V8 image is empty or exceeds the 8 MB limit")
         with image_path.open("rb") as handle:
-            if handle.read(8) != b"\\x89PNG\\r\\n\\x1a\\n":
+            if handle.read(8) != b"\x89PNG\r\n\x1a\n":
                 raise RuntimeError("The fixed V8 image is not a valid PNG")
         with image_path.open("rb") as handle:
             response = SESSION.put(BASE + "/device/fce/v8-image", headers={**HEADERS, "Content-Type": "image/png"}, data=handle, timeout=90)
@@ -450,18 +450,18 @@ def execute(action):
         tests = subprocess.run([str(py), "-m", "pytest", "-q"], cwd=str(worktree),
                                capture_output=True, text=True, timeout=360)
         if tests.returncode:
-            raise RuntimeError("v5-v8 tests failed; render stopped: " + (tests.stdout + "\\n" + tests.stderr)[-1600:])
+            raise RuntimeError("v5-v8 tests failed; render stopped: " + (tests.stdout + "\n" + tests.stderr)[-1600:])
         doctor = subprocess.run([str(py), "-m", "fce", "doctor", "--path", str(active)],
                                 cwd=str(worktree), capture_output=True, text=True, timeout=60)
         if doctor.returncode:
-            raise RuntimeError("FCE doctor blocked rendering: " + (doctor.stdout + "\\n" + doctor.stderr)[-1600:])
+            raise RuntimeError("FCE doctor blocked rendering: " + (doctor.stdout + "\n" + doctor.stderr)[-1600:])
         # Render with the v5-v8 worktree code and the existing fixed storyboard.
         render = subprocess.run([str(py), "-m", "fce", "render-production",
                                  "--storyboard", str(storyboard), "--output", str(output),
                                  "--crf", "21"], cwd=str(worktree),
                                 capture_output=True, text=True, timeout=1500)
         if render.returncode:
-            raise RuntimeError("FCE v5-v8 render failed safely: " + (render.stdout + "\\n" + render.stderr)[-2200:])
+            raise RuntimeError("FCE v5-v8 render failed safely: " + (render.stdout + "\n" + render.stderr)[-2200:])
         probe = subprocess.run([shutil.which("ffprobe"), "-v", "error",
                                 "-show_entries", "format=duration:stream=codec_type,codec_name,width,height",
                                 "-of", "json", str(output)], capture_output=True, text=True, timeout=45)
@@ -537,7 +537,7 @@ def execute(action):
                 cwd=str(worktree), capture_output=True, text=True, timeout=360
             )
             if tests.returncode != 0:
-                raise RuntimeError("FCE v5-v8 tests failed: " + (tests.stdout + "\\n" + tests.stderr)[-2200:])
+                raise RuntimeError("FCE v5-v8 tests failed: " + (tests.stdout + "\n" + tests.stderr)[-2200:])
             ffmpeg = shutil.which("ffmpeg")
             if not ffmpeg:
                 raise RuntimeError("FFmpeg is not installed; source tests passed but encoder check cannot run.")
@@ -619,7 +619,7 @@ uv pip install --python /root/Octop-Android/.venv/bin/python "octop==1.0.3b12"
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop setup failed")[-3000:])
-        return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\\n" + result.stdout[-2500:]
+        return "Octop v1.0.3b12 installed in Debian PRoot. Project: /root/Octop-Android; data directory: /root/.octop. CLI help:\n" + result.stdout[-2500:]
     if action == "octop_models_list":
         # Read-only inventory of chat-eligible models; never print provider credentials.
         model_script = """python - <<'PY'
@@ -770,7 +770,7 @@ targets = {
 }
 for rel, ranges in targets.items():
     path = root / rel
-    print("\\n###", rel, "exists:", path.is_file())
+    print("\n###", rel, "exists:", path.is_file())
     if not path.is_file():
         continue
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -862,7 +862,7 @@ PY
             raise FileExistsError("Refusing to overwrite existing storyboard: " + destination.name)
         with destination.open("x", encoding="utf-8") as handle:
             json.dump(plan, handle, ensure_ascii=False, indent=2)
-            handle.write("\\n")
+            handle.write("\n")
         try:
             check = subprocess.run(
                 [sys.executable, "-m", "fce_storyboard", "validate", str(destination)],
