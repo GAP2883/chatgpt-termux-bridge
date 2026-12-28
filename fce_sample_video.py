@@ -193,7 +193,9 @@ def render() -> dict:
             metadata = json.loads(probe)
             duration = float(metadata["format"]["duration"])
             stream = next((x for x in metadata.get("streams", []) if x.get("codec_name") == "h264"), None)
-            if not stream or abs(duration - 10.0) > 0.25 or output.stat().st_size < 10000:
+            if (not stream or stream.get("width") != WIDTH or stream.get("height") != HEIGHT
+                    or stream.get("r_frame_rate") != f"{FPS}/1"
+                    or abs(duration - 10.0) > 0.25 or output.stat().st_size < 10000):
                 raise RuntimeError("MP4 verification failed: expected H.264, 1280x720, 24 fps, ~10 seconds.")
             job_db.update(job_id, "COMPLETED", "Procedural sample MP4 rendered and verified.")
             return {
