@@ -16,8 +16,9 @@ def review_video():
     video = next((p for p in candidates if p.is_file() and not p.is_symlink()), None)
     if video is None:
         raise FileNotFoundError("devotional-motion-test.mp4 was not found in the fixed exports or Movies/Freefall locations.")
+    allowed_real = {p.resolve() for p in candidates}
     video = video.resolve()
-    if not video.is_relative_to(root) and not video.is_relative_to(home / "storage" / "shared" / "Movies" / "Freefall"):
+    if video not in allowed_real:
         raise RuntimeError("Resolved video path is outside the fixed allowlist.")
     if video.stat().st_size <= 0:
         raise RuntimeError("The MP4 is empty.")
@@ -42,7 +43,7 @@ def review_video():
         raise RuntimeError("Could not determine a positive video duration.")
     # Six representative frames, generated only in a temporary directory.
     rate = min(1.0, max(0.05, 6.0 / duration))
-    timestamps = [round(duration * (i + 0.5) / 6, 2) for i in range(6)]
+    timestamps = [round(i / rate, 2) for i in range(6)]
     with tempfile.TemporaryDirectory(prefix="fce-media-review-") as td:
         sheet = Path(td) / "contact-sheet.jpg"
         vf = f"fps={rate:.8f},scale=240:-2:flags=bilinear,tile=3x2"
