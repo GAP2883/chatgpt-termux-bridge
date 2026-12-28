@@ -472,7 +472,6 @@ async def fce_share_v7_image() -> str:
 
 
 @mcp.tool()
-@mcp.tool()
 async def fce_share_v8_image() -> str:
     """Upload the fixed V8 geometry-lab PNG from the paired phone."""
     return await request_device_action("fce_share_v8_image", timeout=150)
@@ -496,6 +495,7 @@ async def fce_get_latest_v8_image():
     return Image(data=data, format="png")
 
 
+@mcp.tool()
 async def fce_get_latest_v7_image():
     """Return the exact uploaded V7 original-procedural PNG from the paired phone for visual inspection."""
     from mcp.server.fastmcp.utilities.types import Image
