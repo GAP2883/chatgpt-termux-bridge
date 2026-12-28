@@ -150,6 +150,12 @@ async def bridge_agent_restart() -> str:
     return await request_supervisor_action("restart", timeout=45)
 
 @mcp.tool()
+async def bridge_agent_update() -> str:
+    """Safely fast-forward the fixed ~/chatgpt-bridge checkout to origin/master. Refuses tracked local changes, preserves untracked files, verifies agent.py syntax, and does not restart the running agent."""
+    return await request_device_action("bridge_agent_update", timeout=300)
+
+
+@mcp.tool()
 async def notebooklm_android_status() -> str:
     """Read ADB connection, Android version/model, and whether the fixed NotebookLM app package is installed."""
     return await request_device_action("notebooklm_android_status", timeout=35)
@@ -471,7 +477,7 @@ async def fce_source_read(path: str, offset: int = 0) -> str:
 
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=16500, pattern="^(battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
+    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():

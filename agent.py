@@ -251,6 +251,60 @@ def execute(action):
             "cpu_sensor_found": bool(cpu),
             "note": "Sensor labels vary by Android kernel. A SoC reading is reported separately and is not relabeled as CPU temperature."
         }, ensure_ascii=False, indent=2)
+    if action == "bridge_agent_update":
+        # Fixed, bounded Git fast-forward update. Never cleans, resets, stashes, or runs user commands.
+        from pathlib import Path
+        project = (Path.home() / "chatgpt-bridge").resolve()
+        expected = Path.home().resolve() / "chatgpt-bridge"
+        if project != expected or not (project / ".git").exists():
+            raise RuntimeError("Expected ~/chatgpt-bridge Git checkout was not found")
+        def git_update(args, timeout=60):
+            return subprocess.run(["git", *args], cwd=str(project), capture_output=True,
+                                  text=True, timeout=timeout, check=False)
+        remote = git_update(["remote", "get-url", "origin"])
+        allowed_remotes = {
+            "https://github.com/GAP2883/chatgpt-termux-bridge.git",
+            "git@github.com:GAP2883/chatgpt-termux-bridge.git",
+        }
+        if remote.returncode != 0 or remote.stdout.strip().rstrip("/") not in allowed_remotes:
+            raise RuntimeError("Bridge origin is not the expected GAP2883 repository; refusing update")
+        for args in (["diff", "--quiet"], ["diff", "--cached", "--quiet"]):
+            check = git_update(args)
+            if check.returncode != 0:
+                raise RuntimeError("Tracked local changes detected; update refused. Untracked files were not touched.")
+        fetched = git_update(["fetch", "--no-tags", "origin", "master"], timeout=180)
+        if fetched.returncode != 0:
+            raise RuntimeError("Could not fetch origin/master: " + (fetched.stderr or fetched.stdout)[-1000:])
+        has_master = git_update(["show-ref", "--verify", "--quiet", "refs/heads/master"])
+        if has_master.returncode == 0:
+            switched = git_update(["switch", "master"])
+        else:
+            switched = git_update(["switch", "--track", "-c", "master", "origin/master"])
+        if switched.returncode != 0:
+            raise RuntimeError("Could not safely switch to local master (possible untracked-file collision): " + (switched.stderr or switched.stdout)[-1000:])
+        merged = git_update(["merge", "--ff-only", "origin/master"], timeout=120)
+        if merged.returncode != 0:
+            raise RuntimeError("Fast-forward refused; no reset or force update was attempted: " + (merged.stderr or merged.stdout)[-1000:])
+        import py_compile
+        try:
+            py_compile.compile(str(project / "agent.py"), doraise=True)
+        except py_compile.PyCompileError as exc:
+            raise RuntimeError("Updated agent.py failed syntax compilation: " + str(exc)[:1000]) from exc
+        head = git_update(["rev-parse", "HEAD"])
+        upstream = git_update(["rev-parse", "origin/master"])
+        if head.returncode != 0 or upstream.returncode != 0 or head.stdout.strip() != upstream.stdout.strip():
+            raise RuntimeError("Post-update HEAD verification did not match origin/master")
+        status = git_update(["status", "--short"])
+        return json.dumps({
+            "status": "UPDATED_NOT_RESTARTED",
+            "branch": "master",
+            "commit": head.stdout.strip(),
+            "matches_origin_master": True,
+            "agent_py_compile": "passed",
+            "untracked_and_other_unstaged_files": "preserved; no clean/reset/stash was run",
+            "working_tree_status": status.stdout.strip()[:2000],
+            "restart_required": True,
+        }, ensure_ascii=False, indent=2)
     if action == "git_status":
         result = subprocess.run(
             ["git", "status", "--short", "--branch"],
