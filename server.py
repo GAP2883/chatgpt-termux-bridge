@@ -466,6 +466,30 @@ async def fce_share_v6_image() -> str:
 
 
 @mcp.tool()
+async def fce_share_v7_image() -> str:
+    """Upload the fixed V7 original-procedural PNG from the paired phone (8 MB maximum, 24-hour retention)."""
+    return await request_device_action("fce_share_v7_image", timeout=150)
+
+
+@mcp.tool()
+async def fce_get_latest_v7_image():
+    """Return the exact uploaded V7 original-procedural PNG from the paired phone for visual inspection."""
+    from mcp.server.fastmcp.utilities.types import Image
+    path = MEDIA_DIR / "fce-v7-latest.png"
+    try:
+        stat = path.stat()
+        if stat.st_size <= 0 or stat.st_size > MEDIA_MAX_BYTES or time.time() - stat.st_mtime > 24 * 60 * 60:
+            path.unlink(missing_ok=True)
+            return "No valid, unexpired V7 image was uploaded. Run fce_share_v7_image first."
+        data = path.read_bytes()
+    except OSError:
+        return "No V7 image was uploaded. Run fce_share_v7_image first."
+    if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        return "The uploaded V7 image failed PNG validation. Upload it again."
+    return Image(data=data, format="png")
+
+
+@mcp.tool()
 async def fce_get_latest_v4_image():
     """Return the most recently uploaded FCE V4 PNG directly as MCP image content so ChatGPT can inspect it. Only reads validated PNGs from the bridge media directory; maximum 8 MB and 24-hour age limit."""
     from mcp.server.fastmcp.utilities.types import Image
@@ -522,7 +546,7 @@ async def fce_source_read(path: str, offset: int = 0) -> str:
 
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|fce_share_v4_image|fce_share_v5_image|fce_share_v6_image|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
+    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|fce_share_v4_image|fce_share_v5_image|fce_share_v6_image|fce_share_v7_image|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():
@@ -623,6 +647,27 @@ def device_get_fce_storyboard(payload_id: str, x_device_token: str | None = Head
 
 MEDIA_DIR = Path(os.environ.get("MEDIA_DIR", "/tmp/bridge_shared_media"))
 MEDIA_MAX_BYTES = 8 * 1024 * 1024
+
+@app.put("/device/fce/v7-image")
+async def device_upload_fce_v7_image(request: Request, x_device_token: str | None = Header(default=None)):
+    """Receive only the fixed V7 image from the authenticated paired phone."""
+    auth_device(x_device_token)
+    if request.headers.get("content-type", "").split(";")[0].lower() != "image/png":
+        raise HTTPException(415, "Only PNG images are accepted")
+    body = await request.body()
+    if not body or len(body) > MEDIA_MAX_BYTES:
+        raise HTTPException(413, "Image must be between 1 byte and 8 MB")
+    if not body.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        raise HTTPException(415, "Invalid PNG signature")
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    destination = MEDIA_DIR / "fce-v7-latest.png"
+    temporary = MEDIA_DIR / ("fce-v7-" + uuid.uuid4().hex + ".tmp")
+    try:
+        temporary.write_bytes(body)
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return {"ok": True, "version": "V7", "bytes": len(body), "expires_in_hours": 24}
 
 @app.put("/device/media/{media_id}")
 async def device_upload_media(media_id: str, request: Request, x_device_token: str | None = Header(default=None)):
