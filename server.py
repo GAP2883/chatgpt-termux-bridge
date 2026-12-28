@@ -2,7 +2,7 @@ import os, sqlite3, time, uuid, asyncio, re
 from contextlib import contextmanager, asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from mcp.server.fastmcp import FastMCP
@@ -35,7 +35,7 @@ async def lifespan(app):
 
 app = FastAPI(
     title="ChatGPT Termux Bridge",
-    version="0.3.0",
+    version="0.4.0",
     description="Allowlisted command relay. No arbitrary shell execution.",
     lifespan=lifespan
 )
@@ -448,6 +448,12 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
 
 
 @mcp.tool()
+async def fce_share_v4_image() -> str:
+    """Upload the fixed V4 environment PNG from the paired phone and return a temporary view link (8 MB maximum, 24-hour retention)."""
+    return await request_device_action("fce_share_v4_image", timeout=150)
+
+
+@mcp.tool()
 async def fce_source_list() -> str:
     """List bounded, non-sensitive text source files in the fixed ~/Freefall-Cinematic-Engine project. Read-only; excludes environments, generated media, caches and secret-looking files."""
     return await request_device_action("fce_source_list", timeout=60)
@@ -477,11 +483,11 @@ async def fce_source_read(path: str, offset: int = 0) -> str:
 
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
+    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|fce_share_v4_image|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "chatgpt-termux-bridge", "version": "0.2.0"}
+    return {"status": "ok", "service": "chatgpt-termux-bridge", "version": "0.4.0"}
 
 @app.get("/v1/auth-check")
 def auth_check(x_bridge_key: str | None = Header(default=None)):
@@ -575,6 +581,43 @@ def device_get_fce_storyboard(payload_id: str, x_device_token: str | None = Head
         )
     return {"project_slug": row["project_slug"], "storyboard_json": row["payload"]}
 
+
+MEDIA_DIR = Path(os.environ.get("MEDIA_DIR", "/tmp/bridge_shared_media"))
+MEDIA_MAX_BYTES = 8 * 1024 * 1024
+
+@app.put("/device/media/{media_id}")
+async def device_upload_media(media_id: str, request: Request, x_device_token: str | None = Header(default=None)):
+    auth_device(x_device_token)
+    if not re.fullmatch(r"[0-9a-f]{32}", media_id or ""):
+        raise HTTPException(400, "Invalid media id")
+    if request.headers.get("content-type", "").split(";")[0].lower() != "image/png":
+        raise HTTPException(415, "Only PNG images are accepted")
+    body = await request.body()
+    if not body or len(body) > MEDIA_MAX_BYTES:
+        raise HTTPException(413, "Image must be between 1 byte and 8 MB")
+    if not body.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        raise HTTPException(415, "Invalid PNG signature")
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    destination = MEDIA_DIR / (media_id + ".png")
+    if destination.exists():
+        raise HTTPException(409, "Media id already exists")
+    destination.write_bytes(body)
+    return {"ok": True, "url": "/media/" + media_id, "bytes": len(body)}
+
+@app.get("/media/{media_id}")
+def view_shared_media(media_id: str):
+    if not re.fullmatch(r"[0-9a-f]{32}", media_id or ""):
+        raise HTTPException(404, "Image not found")
+    path = MEDIA_DIR / (media_id + ".png")
+    if not path.is_file():
+        raise HTTPException(404, "Image not found or expired")
+    try:
+        if time.time() - path.stat().st_mtime > 24 * 60 * 60:
+            path.unlink(missing_ok=True)
+            raise HTTPException(404, "Image link expired")
+    except OSError:
+        raise HTTPException(404, "Image not found")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control":"private, max-age=300"})
 
 @app.get("/device/next")
 def device_next(x_device_token: str | None = Header(default=None)):
