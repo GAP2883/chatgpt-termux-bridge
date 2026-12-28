@@ -92,6 +92,29 @@ def execute(action):
         return json.dumps({"status":"uploaded","image_url":BASE + result["url"],"bytes":result["bytes"],"expires_in_hours":24},ensure_ascii=False)
 
 
+    # Share one fixed V6 photograph-first PNG through the authenticated bridge; no arbitrary paths.
+    if action == "fce_share_v6_image":
+        from pathlib import Path
+        import uuid
+        image_path = (Path.home() / "Freefall-Cinematic-Engine-Repo" / "exports" / "environment-vrindavan-v6-1920x1080.png").resolve()
+        expected_root = (Path.home() / "Freefall-Cinematic-Engine-Repo" / "exports").resolve()
+        if image_path.parent != expected_root or not image_path.is_file():
+            raise RuntimeError("Expected V6 image was not found at ~/Freefall-Cinematic-Engine-Repo/exports/environment-vrindavan-v6-1920x1080.png")
+        size = image_path.stat().st_size
+        if size <= 0 or size > 8 * 1024 * 1024:
+            raise RuntimeError("V6 image is empty or exceeds the 8 MB sharing limit")
+        with image_path.open("rb") as handle:
+            signature = handle.read(8)
+        if signature != b"\x89PNG\r\n\x1a\n":
+            raise RuntimeError("The fixed V6 image is not a valid PNG")
+        media_id = uuid.uuid4().hex
+        with image_path.open("rb") as handle:
+            response = SESSION.put(BASE + "/device/media/" + media_id, headers={**HEADERS, "Content-Type":"image/png"}, data=handle, timeout=90)
+        response.raise_for_status()
+        result = response.json()
+        return json.dumps({"status":"uploaded","image_url":BASE + result["url"],"bytes":result["bytes"],"expires_in_hours":24},ensure_ascii=False)
+
+
     # Fixed read-only Freefall repository inspection. No user-supplied paths or commands.
     if action == "freefall_repo_inspect":
         from pathlib import Path
