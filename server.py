@@ -323,6 +323,12 @@ async def bootstrap_freefall_android() -> str:
 
 
 @mcp.tool()
+async def fce_v5_v8_phone_validate() -> str:
+    """Fetch FCE v5-v8 into a separate fixed Git worktree on the paired phone, then run compile/tests and inspect FFmpeg qtrle support. Does not modify the active FCE checkout or render video."""
+    return await request_device_action("fce_v5_v8_phone_validate", timeout=600)
+
+
+@mcp.tool()
 async def git_status() -> str:
     """Safely inspect Git status of the Termux Bridge project."""
     return await request_device_action("git_status")
@@ -460,7 +466,7 @@ async def fce_source_read(path: str, offset: int = 0) -> str:
 
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
+    action: str = Field(..., max_length=16500, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():
