@@ -475,7 +475,7 @@ async def fce_get_latest_v4_image():
         data = latest.read_bytes()
     except OSError:
         return "The latest uploaded image could not be read; upload it again."
-    if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or len(data) > MEDIA_MAX_BYTES:
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) > MEDIA_MAX_BYTES:
         return "The latest uploaded file failed PNG validation; upload it again."
     return Image(data=data, format="png")
 
