@@ -518,6 +518,10 @@ PY
             raise RuntimeError("FCE production stopped safely: " + (result.stderr or result.stdout or "no report")[-2500:])
         return result.stdout[-3500:] or "FCE voiced production preview completed."
 
+    if action == "fce_repo_render_preview":
+        from fce_repo_render import render_preview
+        return render_preview()
+
     if action == "fce_sample_video":
         from pathlib import Path
         root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
