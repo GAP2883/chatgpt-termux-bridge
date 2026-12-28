@@ -454,6 +454,33 @@ async def fce_share_v4_image() -> str:
 
 
 @mcp.tool()
+async def fce_get_latest_v4_image():
+    """Return the most recently uploaded FCE V4 PNG directly as MCP image content so ChatGPT can inspect it. Only reads validated PNGs from the bridge media directory; maximum 8 MB and 24-hour age limit."""
+    from mcp.server.fastmcp.utilities.types import Image
+    now = time.time()
+    candidates = []
+    if MEDIA_DIR.is_dir():
+        for path in MEDIA_DIR.glob("*.png"):
+            try:
+                stat = path.stat()
+                if stat.st_size <= 0 or stat.st_size > MEDIA_MAX_BYTES or now - stat.st_mtime > 24 * 60 * 60:
+                    continue
+                candidates.append((stat.st_mtime, path))
+            except OSError:
+                continue
+    if not candidates:
+        return "No valid, unexpired uploaded FCE PNG was found. Run fce_share_v4_image first."
+    _, latest = max(candidates, key=lambda item: item[0])
+    try:
+        data = latest.read_bytes()
+    except OSError:
+        return "The latest uploaded image could not be read; upload it again."
+    if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or len(data) > MEDIA_MAX_BYTES:
+        return "The latest uploaded file failed PNG validation; upload it again."
+    return Image(data=data, format="png")
+
+
+@mcp.tool()
 async def fce_source_list() -> str:
     """List bounded, non-sensitive text source files in the fixed ~/Freefall-Cinematic-Engine project. Read-only; excludes environments, generated media, caches and secret-looking files."""
     return await request_device_action("fce_source_list", timeout=60)
