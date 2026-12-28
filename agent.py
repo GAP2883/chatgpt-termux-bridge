@@ -217,6 +217,76 @@ def execute(action):
             raise RuntimeError(result.stderr[:500])
         return result.stdout.strip() or "Working tree clean"
 
+    # Isolated, non-rendering validation of FCE v5-v8. The active checkout and
+    # its untracked files are never switched, reset, cleaned, or overwritten.
+    if action == "fce_v5_v8_phone_validate":
+        from pathlib import Path
+        import sys
+        root = (Path.home() / "Freefall-Cinematic-Engine-Repo").resolve()
+        if not root.is_dir() or not (root / ".git").exists():
+            raise RuntimeError("Fixed ~/Freefall-Cinematic-Engine-Repo Git checkout is missing.")
+        remote = subprocess.run(
+            ["git", "remote", "get-url", "origin"], cwd=str(root),
+            capture_output=True, text=True, timeout=15
+        )
+        if remote.returncode != 0 or remote.stdout.strip().rstrip("/") not in {
+            "https://github.com/GAP2883/freefall-video-generation-with-code.git",
+            "git@github.com:GAP2883/freefall-video-generation-with-code.git"
+        }:
+            raise RuntimeError("FCE origin does not match the expected GAP2883 repository; refusing to fetch.")
+        branch = "feature/fce-v5-v8-integrated"
+        worktree = (Path.home() / "Freefall-Cinematic-Engine-Repo-v5-v8-check").resolve()
+        if worktree.exists():
+            raise RuntimeError("Validation worktree already exists; refusing to overwrite: " + str(worktree))
+        fetched = subprocess.run(
+            ["git", "fetch", "--no-tags", "origin", branch], cwd=str(root),
+            capture_output=True, text=True, timeout=180
+        )
+        if fetched.returncode != 0:
+            raise RuntimeError("FCE branch fetch failed: " + (fetched.stderr or fetched.stdout)[-1200:])
+        added = subprocess.run(
+            ["git", "worktree", "add", "--detach", str(worktree), "FETCH_HEAD"],
+            cwd=str(root), capture_output=True, text=True, timeout=90
+        )
+        if added.returncode != 0:
+            raise RuntimeError("Could not create isolated validation worktree: " + (added.stderr or added.stdout)[-1200:])
+        try:
+            compiled = subprocess.run(
+                [sys.executable, "-m", "compileall", "-q", "fce", "tests"],
+                cwd=str(worktree), capture_output=True, text=True, timeout=120
+            )
+            if compiled.returncode != 0:
+                raise RuntimeError("Python compile check failed: " + (compiled.stderr or compiled.stdout)[-1600:])
+            tests = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q"],
+                cwd=str(worktree), capture_output=True, text=True, timeout=360
+            )
+            if tests.returncode != 0:
+                raise RuntimeError("FCE v5-v8 tests failed: " + (tests.stdout + "\\n" + tests.stderr)[-2200:])
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                raise RuntimeError("FFmpeg is not installed; source tests passed but encoder check cannot run.")
+            encoder = subprocess.run(
+                [ffmpeg, "-hide_banner", "-h", "encoder=qtrle"],
+                capture_output=True, text=True, timeout=20
+            )
+            qtrle = encoder.returncode == 0 and "argb" in (encoder.stdout + encoder.stderr).lower()
+            return json.dumps({
+                "status": "VALIDATED_NO_RENDER",
+                "branch": branch,
+                "worktree": str(worktree),
+                "compile_check": "passed",
+                "tests": (tests.stdout.strip() or tests.stderr.strip())[-1800:],
+                "ffmpeg_qtrle_encoder_available": encoder.returncode == 0,
+                "argb_pixel_format_mentioned": qtrle,
+                "active_checkout_modified": False,
+                "render_started": False,
+                "note": "The isolated worktree is retained for inspection; no dependency installation or video rendering was attempted."
+            }, ensure_ascii=False, indent=2)
+        except Exception:
+            # Retain the isolated worktree and any test evidence for inspection.
+            raise
+
     if action == "device_time":
         return datetime.now().astimezone().isoformat()
     if action == "storage_summary":
