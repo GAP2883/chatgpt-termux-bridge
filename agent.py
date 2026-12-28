@@ -207,6 +207,50 @@ def execute(action):
             "health": data.get("health"),
             "plugged": data.get("plugged")
         })
+    if action == "thermal_status":
+        # Read-only Android thermal-zone inventory. Never writes to sysfs.
+        from pathlib import Path
+        import re
+        base = Path("/sys/class/thermal")
+        zones = []
+        if not base.is_dir():
+            raise RuntimeError("Android thermal sysfs is unavailable at /sys/class/thermal")
+        for zone in sorted(base.glob("thermal_zone*"))[:64]:
+            try:
+                label = (zone / "type").read_text(encoding="utf-8").strip()[:100]
+                raw = (zone / "temp").read_text(encoding="utf-8").strip()
+                if not re.fullmatch(r"-?\d+(?:\.\d+)?", raw):
+                    continue
+                value = float(raw)
+                celsius = value / 1000.0 if abs(value) >= 1000 else value
+                if not (-20 <= celsius <= 200):
+                    continue
+                normalized = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+                if re.search(r"(^|_)(cpu|ap|cluster)(_|$)", normalized):
+                    sensor_class = "cpu_candidate"
+                elif "soc" in normalized:
+                    sensor_class = "soc"
+                elif "gpu" in normalized:
+                    sensor_class = "gpu"
+                elif "battery" in normalized or "batt" in normalized:
+                    sensor_class = "battery"
+                else:
+                    sensor_class = "other"
+                zones.append({"zone": zone.name, "type": label or "unknown",
+                              "temperature_c": round(celsius, 1),
+                              "sensor_class": sensor_class})
+            except (OSError, ValueError, PermissionError):
+                continue
+        cpu = [z for z in zones if z["sensor_class"] == "cpu_candidate"]
+        return json.dumps({
+            "status": "READ_ONLY",
+            "source": "/sys/class/thermal/thermal_zone*/type and temp",
+            "cpu_sensor_readings": cpu,
+            "soc_sensor_readings": [z for z in zones if z["sensor_class"] == "soc"],
+            "other_thermal_zones": [z for z in zones if z["sensor_class"] not in {"cpu_candidate", "soc"}],
+            "cpu_sensor_found": bool(cpu),
+            "note": "Sensor labels vary by Android kernel. A SoC reading is reported separately and is not relabeled as CPU temperature."
+        }, ensure_ascii=False, indent=2)
     if action == "git_status":
         result = subprocess.run(
             ["git", "status", "--short", "--branch"],
