@@ -454,6 +454,12 @@ async def fce_share_v4_image() -> str:
 
 
 @mcp.tool()
+async def fce_share_v5_image() -> str:
+    """Upload the fixed V5 hybrid environment PNG from the paired phone and return a temporary view link (8 MB maximum, 24-hour retention)."""
+    return await request_device_action("fce_share_v5_image", timeout=150)
+
+
+@mcp.tool()
 async def fce_get_latest_v4_image():
     """Return the most recently uploaded FCE V4 PNG directly as MCP image content so ChatGPT can inspect it. Only reads validated PNGs from the bridge media directory; maximum 8 MB and 24-hour age limit."""
     from mcp.server.fastmcp.utilities.types import Image
@@ -510,7 +516,7 @@ async def fce_source_read(path: str, offset: int = 0) -> str:
 
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|fce_share_v4_image|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
+    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|fce_share_v4_image|fce_share_v5_image|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():
