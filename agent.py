@@ -127,7 +127,7 @@ def execute(action):
             raise RuntimeError("V7 image is empty or exceeds the 8 MB sharing limit")
         with image_path.open("rb") as handle:
             signature = handle.read(8)
-        if signature != b"\\x89PNG\\r\\n\\x1a\\n":
+        if signature != b"\x89PNG\r\n\x1a\n":
             raise RuntimeError("The fixed V7 image is not a valid PNG")
         with image_path.open("rb") as handle:
             response = SESSION.put(BASE + "/device/fce/v7-image", headers={**HEADERS, "Content-Type": "image/png"}, data=handle, timeout=90)
