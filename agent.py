@@ -135,6 +135,25 @@ def execute(action):
         result = response.json()
         return json.dumps({"status": "uploaded", "version": "V7", "bytes": result["bytes"], "expires_in_hours": 24}, ensure_ascii=False)
 
+    # Fixed-path V8 image transfer from the isolated geometry-lab worktree.
+    if action == "fce_share_v8_image":
+        from pathlib import Path
+        image_path = (Path.home() / "Freefall-Cinematic-Engine-V8" / "exports" / "environment-v8-test.png").resolve()
+        expected_root = (Path.home() / "Freefall-Cinematic-Engine-V8" / "exports").resolve()
+        if image_path.parent != expected_root or not image_path.is_file():
+            raise RuntimeError("Expected V8 test image was not found")
+        size = image_path.stat().st_size
+        if size <= 0 or size > 8 * 1024 * 1024:
+            raise RuntimeError("V8 image is empty or exceeds the 8 MB limit")
+        with image_path.open("rb") as handle:
+            if handle.read(8) != b"\\x89PNG\\r\\n\\x1a\\n":
+                raise RuntimeError("The fixed V8 image is not a valid PNG")
+        with image_path.open("rb") as handle:
+            response = SESSION.put(BASE + "/device/fce/v8-image", headers={**HEADERS, "Content-Type": "image/png"}, data=handle, timeout=90)
+        response.raise_for_status()
+        result = response.json()
+        return json.dumps({"status":"uploaded","version":"V8","bytes":result["bytes"],"expires_in_hours":24},ensure_ascii=False)
+
     # Fixed read-only Freefall repository inspection. No user-supplied paths or commands.
     if action == "freefall_repo_inspect":
         from pathlib import Path
