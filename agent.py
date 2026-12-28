@@ -495,6 +495,9 @@ PY
                                      text=True, timeout=900)
             if install.returncode != 0 or shutil.which("espeak-ng") is None:
                 raise RuntimeError("Could not install eSpeak NG: " + (install.stderr or install.stdout)[-900:])
+        tests = subprocess.run([str(python), "-m", "pytest", "-q"], cwd=str(root), capture_output=True, text=True, timeout=300)
+        if tests.returncode != 0:
+            raise RuntimeError("FCE test suite failed; render was not started: " + (tests.stderr or tests.stdout)[-1800:])
         storyboard = root / "phone-projects" / "devotional-test" / "storyboard-director.json"
         if not storyboard.is_file():
             raise RuntimeError("The fixed devotional director storyboard is missing from the FCE repository.")
