@@ -125,7 +125,7 @@ async def request_supervisor_action(action, timeout=30):
             row = con.execute("SELECT status, result FROM supervisor_jobs WHERE id=?",
                               (job_id,)).fetchone()
         if row and row["status"] in ("completed", "failed"):
-            return f"Status: {row['status']}\\nResult: {row['result'] or ''}"
+            return f"Status: {row['status']}\nResult: {row['result'] or ''}"
         await asyncio.sleep(1)
     return "The phone supervisor has not responded yet. Ensure bridge_supervisor.py is running."
 
@@ -437,7 +437,7 @@ async def fce_storyboard_send(project_slug: str, storyboard_json: str) -> str:
         with db() as con:
             row = con.execute("SELECT status, result FROM jobs WHERE id=?", (job_id,)).fetchone()
         if row and row["status"] in ("completed", "failed"):
-            return f"Phone import status: {row['status']}\\n{row['result'] or ''}"
+            return f"Phone import status: {row['status']}\n{row['result'] or ''}"
         await asyncio.sleep(1)
     return f"Storyboard queued (transfer id {payload_id}), but the phone has not responded yet. Keep the Termux agent running and check bridge status."
 
@@ -490,7 +490,7 @@ async def fce_get_latest_v8_image():
         data = path.read_bytes()
     except OSError:
         return "No V8 image uploaded. Run fce_share_v8_image first."
-    if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "Uploaded V8 image failed PNG validation."
     return Image(data=data, format="png")
 
@@ -702,7 +702,7 @@ async def device_upload_fce_v8_image(request: Request, x_device_token: str | Non
     body = await request.body()
     if not body or len(body) > MEDIA_MAX_BYTES:
         raise HTTPException(413, "Image must be between 1 byte and 8 MB")
-    if not body.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not body.startswith(b"\x89PNG\r\n\x1a\n"):
         raise HTTPException(415, "Invalid PNG signature")
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     destination = MEDIA_DIR / "fce-v8-latest.png"
