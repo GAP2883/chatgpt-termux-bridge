@@ -595,7 +595,7 @@ async def device_upload_media(media_id: str, request: Request, x_device_token: s
     body = await request.body()
     if not body or len(body) > MEDIA_MAX_BYTES:
         raise HTTPException(413, "Image must be between 1 byte and 8 MB")
-    if not body.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not body.startswith(b"\x89PNG\r\n\x1a\n"):
         raise HTTPException(415, "Invalid PNG signature")
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     destination = MEDIA_DIR / (media_id + ".png")
