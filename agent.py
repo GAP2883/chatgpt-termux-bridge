@@ -451,6 +451,25 @@ PY
             raise RuntimeError((result.stderr or result.stdout or "Octop chat inspection failed")[-1800:])
         return result.stdout[:6500] or "(diagnostic returned no output)"
 
+    if action == "fce_sample_video":
+        from pathlib import Path
+        root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
+        if not root.is_dir() or not (root / "fce").is_dir():
+            raise RuntimeError("Fixed ~/Freefall-Cinematic-Engine project is missing.")
+        python = root / ".venv" / "bin" / "python"
+        if not python.is_file():
+            raise RuntimeError("FCE virtualenv Python is missing; run the FCE setup first.")
+        renderer = Path(__file__).resolve().with_name("fce_sample_video.py")
+        if not renderer.is_file():
+            raise RuntimeError("Bundled procedural sample renderer is missing; update the Bridge repository.")
+        result = subprocess.run(
+            [str(python), str(renderer)],
+            cwd=str(root), capture_output=True, text=True, timeout=900
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or result.stdout or "FCE sample render failed")[-2500:])
+        return result.stdout[-3500:] or "FCE sample renderer completed without a report."
+
     if action == "fce_doctor":
         from pathlib import Path
         import sys
