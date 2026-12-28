@@ -115,6 +115,26 @@ def execute(action):
         return json.dumps({"status":"uploaded","image_url":BASE + result["url"],"bytes":result["bytes"],"expires_in_hours":24},ensure_ascii=False)
 
 
+    # Share only the fixed V7 original-procedural PNG; no arbitrary paths or shell input.
+    if action == "fce_share_v7_image":
+        from pathlib import Path
+        image_path = (Path.home() / "Freefall-Cinematic-Engine-Repo" / "exports" / "environment-vrindavan-v7-original.png").resolve()
+        expected_root = (Path.home() / "Freefall-Cinematic-Engine-Repo" / "exports").resolve()
+        if image_path.parent != expected_root or not image_path.is_file():
+            raise RuntimeError("Expected V7 image was not found at ~/Freefall-Cinematic-Engine-Repo/exports/environment-vrindavan-v7-original.png")
+        size = image_path.stat().st_size
+        if size <= 0 or size > 8 * 1024 * 1024:
+            raise RuntimeError("V7 image is empty or exceeds the 8 MB sharing limit")
+        with image_path.open("rb") as handle:
+            signature = handle.read(8)
+        if signature != b"\\x89PNG\\r\\n\\x1a\\n":
+            raise RuntimeError("The fixed V7 image is not a valid PNG")
+        with image_path.open("rb") as handle:
+            response = SESSION.put(BASE + "/device/fce/v7-image", headers={**HEADERS, "Content-Type": "image/png"}, data=handle, timeout=90)
+        response.raise_for_status()
+        result = response.json()
+        return json.dumps({"status": "uploaded", "version": "V7", "bytes": result["bytes"], "expires_in_hours": 24}, ensure_ascii=False)
+
     # Fixed read-only Freefall repository inspection. No user-supplied paths or commands.
     if action == "freefall_repo_inspect":
         from pathlib import Path
