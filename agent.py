@@ -522,6 +522,10 @@ PY
         from fce_video_inspect import inspect_video
         return inspect_video()
 
+    if action == "fce_media_review":
+        from fce_media_review import review_video
+        return review_video()
+
     if action == "fce_repo_render_preview":
         from fce_repo_render import render_preview
         return render_preview()
