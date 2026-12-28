@@ -59,7 +59,7 @@ def execute(action):
             raise RuntimeError("V4 image exceeds the 8 MB sharing limit")
         with image_path.open("rb") as handle:
             signature = handle.read(8)
-        if signature != b"\\x89PNG\\r\\n\\x1a\\n":
+        if signature != b"\x89PNG\r\n\x1a\n":
             raise RuntimeError("The fixed V4 image is not a valid PNG")
         media_id = uuid.uuid4().hex
         with image_path.open("rb") as handle:
