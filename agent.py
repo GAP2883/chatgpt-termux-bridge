@@ -530,6 +530,10 @@ PY
         from fce_repo_render import render_preview
         return render_preview()
 
+    if action == "fce_repo_render_cinematic_preview":
+        from fce_repo_render import render_cinematic_preview
+        return render_cinematic_preview()
+
     if action == "fce_sample_video":
         from pathlib import Path
         root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
