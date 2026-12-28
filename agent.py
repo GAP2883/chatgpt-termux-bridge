@@ -472,7 +472,9 @@ PY
         exists = subprocess.run(["git", "rev-parse", "--verify", "refs/heads/" + branch],
                                 cwd=str(root), capture_output=True, text=True, timeout=15)
         if exists.returncode == 0:
-            checked_out = subprocess.run(["git", "checkout", branch], cwd=str(root), capture_output=True, text=True, timeout=30)\n            if checked_out.returncode != 0:\n                raise RuntimeError((checked_out.stderr or checked_out.stdout or "Could not select FCE production branch")[-700:])
+            checked_out = subprocess.run(["git", "checkout", branch], cwd=str(root), capture_output=True, text=True, timeout=30)
+            if checked_out.returncode != 0:
+                raise RuntimeError((checked_out.stderr or checked_out.stdout or "Could not select FCE production branch")[-700:])
             merged = subprocess.run(["git", "merge", "--ff-only", "FETCH_HEAD"], cwd=str(root),
                                     capture_output=True, text=True, timeout=60)
             if merged.returncode != 0:
