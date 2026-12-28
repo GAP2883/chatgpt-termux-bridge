@@ -328,6 +328,12 @@ async def bootstrap_freefall_android() -> str:
     return await request_device_action("freefall_android_bootstrap")
 
 
+
+@mcp.tool()
+async def fce_v5_v8_phone_validate() -> str:
+    """Fetch FCE v5-v8 into a separate fixed Git worktree on the paired phone, then run compile/tests and inspect FFmpeg qtrle support. Does not modify the active FCE checkout or render video."""
+    return await request_device_action("fce_v5_v8_phone_validate", timeout=600)
+
 @mcp.tool()
 async def git_status() -> str:
     """Safely inspect Git status of the Termux Bridge project."""
@@ -339,7 +345,7 @@ async def run_approved_task(task: Literal["storage_summary", "notify_test", "oct
     return await request_device_action(task)
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=16500, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|notebooklm_scroll|notebooklm_tap_text:[A-Za-z0-9_-]{1,900}|notebooklm_type_text:[A-Za-z0-9_-]{0,16000})$")
+    action: str = Field(..., max_length=16500, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|notebooklm_scroll|notebooklm_tap_text:[A-Za-z0-9_-]{1,900}|notebooklm_type_text:[A-Za-z0-9_-]{0,16000})$")
 
 @app.get("/health")
 def health():
