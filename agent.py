@@ -315,6 +315,77 @@ def execute(action):
             raise RuntimeError(result.stderr[:500])
         return result.stdout.strip() or "Working tree clean"
 
+    # Fixed FCE v5-v8 cinematic preview. Uses the retained validated worktree,
+    # a fixed local storyboard, resource gates, unique output, and full MP4 decode.
+    if action == "fce_repo_render_preview":
+        from pathlib import Path
+        import sys
+        import time
+        home = Path.home().resolve()
+        active = (home / "Freefall-Cinematic-Engine-Repo").resolve()
+        worktree = (home / "Freefall-Cinematic-Engine-Repo-v5-v8-check").resolve()
+        storyboard = active / "phone-projects" / "devotional-test" / "storyboard-light-preview.json"
+        exports = active / "exports"
+        if active != home / "Freefall-Cinematic-Engine-Repo" or not (active / ".git").exists():
+            raise RuntimeError("Fixed FCE checkout is missing or unsafe.")
+        if worktree != home / "Freefall-Cinematic-Engine-Repo-v5-v8-check" or not (worktree / ".git").exists():
+            raise RuntimeError("The retained v5-v8 validation worktree is missing; refusing to create or replace it.")
+        if not storyboard.is_file():
+            raise RuntimeError("Fixed light-preview storyboard is missing: " + str(storyboard))
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            raise RuntimeError("FFmpeg and ffprobe are required; no packages will be installed automatically.")
+        py = Path(sys.executable)
+        exports.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        output = exports / ("fce-v5-v8-cinematic-" + stamp + ".mp4")
+        if output.exists() or Path(str(output) + ".partial").exists():
+            raise FileExistsError("Refusing to overwrite an existing render or partial output.")
+        # Run branch tests and doctor immediately before rendering.
+        tests = subprocess.run([str(py), "-m", "pytest", "-q"], cwd=str(worktree),
+                               capture_output=True, text=True, timeout=360)
+        if tests.returncode:
+            raise RuntimeError("v5-v8 tests failed; render stopped: " + (tests.stdout + "\\n" + tests.stderr)[-1600:])
+        doctor = subprocess.run([str(py), "-m", "fce", "doctor", "--path", str(active)],
+                                cwd=str(worktree), capture_output=True, text=True, timeout=60)
+        if doctor.returncode:
+            raise RuntimeError("FCE doctor blocked rendering: " + (doctor.stdout + "\\n" + doctor.stderr)[-1600:])
+        # Render with the v5-v8 worktree code and the existing fixed storyboard.
+        render = subprocess.run([str(py), "-m", "fce", "render-production",
+                                 "--storyboard", str(storyboard), "--output", str(output),
+                                 "--crf", "21"], cwd=str(worktree),
+                                capture_output=True, text=True, timeout=1500)
+        if render.returncode:
+            raise RuntimeError("FCE v5-v8 render failed safely: " + (render.stdout + "\\n" + render.stderr)[-2200:])
+        probe = subprocess.run([shutil.which("ffprobe"), "-v", "error",
+                                "-show_entries", "format=duration:stream=codec_type,codec_name,width,height",
+                                "-of", "json", str(output)], capture_output=True, text=True, timeout=45)
+        if probe.returncode or output.stat().st_size < 30000:
+            raise RuntimeError("Final MP4 verification failed; output retained for diagnosis.")
+        meta = json.loads(probe.stdout)
+        streams = meta.get("streams", [])
+        if not any(x.get("codec_type") == "video" for x in streams) or not any(x.get("codec_type") == "audio" for x in streams):
+            raise RuntimeError("MP4 quality gate failed: audio and video streams are both required.")
+        decode = subprocess.run([shutil.which("ffmpeg"), "-v", "error", "-i", str(output),
+                                 "-f", "null", "-"], capture_output=True, text=True, timeout=300)
+        if decode.returncode:
+            raise RuntimeError("Full MP4 decode failed: " + (decode.stderr or decode.stdout)[-1000:])
+        copied = False
+        media = home / "storage" / "shared" / "Movies" / "Freefall"
+        if media.is_dir():
+            destination = media / output.name
+            if destination.exists():
+                raise FileExistsError("Refusing to overwrite existing Movies/Freefall output.")
+            shutil.copy2(output, destination)
+            copied = True
+        return json.dumps({"status":"COMPLETED_AND_VERIFIED","video":str(output),
+                           "copied_to_movies_freefall":str(media / output.name) if copied else None,
+                           "bytes":output.stat().st_size,
+                           "duration_seconds":round(float(meta.get("format",{}).get("duration",0)),3),
+                           "streams":streams,"full_decode":"passed",
+                           "tests":(tests.stdout.strip() or tests.stderr.strip())[-1000:],
+                           "doctor":doctor.stdout[-1200:]},
+                          ensure_ascii=False, indent=2)
+
     # Isolated, non-rendering validation of FCE v5-v8. The active checkout and
     # its untracked files are never switched, reset, cleaned, or overwritten.
     if action == "fce_v5_v8_phone_validate":
