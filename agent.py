@@ -450,6 +450,69 @@ PY
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "Octop chat inspection failed")[-1800:])
         return result.stdout[:6500] or "(diagnostic returned no output)"
+    if action == "fce_production_preview":
+        from pathlib import Path
+        import sys
+        import json as _json
+
+        root = (Path.home() / "Freefall-Cinematic-Engine-Repo").resolve()
+        if not root.is_dir() or not (root / ".git").is_dir():
+            raise RuntimeError("The fixed ~/Freefall-Cinematic-Engine-Repo clone is missing.")
+        branch = "feature/cinematic-scene-production-v1"
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=str(root),
+                                capture_output=True, text=True, timeout=20)
+        if status.returncode != 0:
+            raise RuntimeError("Could not inspect the FCE repository working tree.")
+        if status.stdout.strip():
+            raise RuntimeError("FCE repository has local changes; refusing to overwrite or switch branches.")
+        fetched = subprocess.run(["git", "fetch", "origin", branch], cwd=str(root),
+                                 capture_output=True, text=True, timeout=180)
+        if fetched.returncode != 0:
+            raise RuntimeError((fetched.stderr or fetched.stdout or "FCE feature fetch failed")[-1000:])
+        exists = subprocess.run(["git", "rev-parse", "--verify", "refs/heads/" + branch],
+                                cwd=str(root), capture_output=True, text=True, timeout=15)
+        if exists.returncode == 0:
+            run_api(["git", "checkout", branch], timeout=30)
+            merged = subprocess.run(["git", "merge", "--ff-only", "FETCH_HEAD"], cwd=str(root),
+                                    capture_output=True, text=True, timeout=60)
+            if merged.returncode != 0:
+                raise RuntimeError("FCE feature branch cannot fast-forward safely: " + (merged.stderr or merged.stdout)[-700:])
+        else:
+            created = subprocess.run(["git", "checkout", "-b", branch, "FETCH_HEAD"], cwd=str(root),
+                                     capture_output=True, text=True, timeout=30)
+            if created.returncode != 0:
+                raise RuntimeError((created.stderr or created.stdout or "Could not select FCE production branch")[-700:])
+        python = root / ".venv" / "bin" / "python"
+        if not python.is_file():
+            raise RuntimeError("FCE repository virtual environment is missing; no environment was created automatically.")
+        if shutil.which("espeak-ng") is None:
+            pkg = shutil.which("pkg")
+            if not pkg:
+                raise RuntimeError("eSpeak NG is required but the Termux pkg manager is unavailable.")
+            install = subprocess.run([pkg, "install", "-y", "espeak-ng"], capture_output=True,
+                                     text=True, timeout=900)
+            if install.returncode != 0 or shutil.which("espeak-ng") is None:
+                raise RuntimeError("Could not install eSpeak NG: " + (install.stderr or install.stdout)[-900:])
+        storyboard = root / "phone-projects" / "devotional-test" / "storyboard-director.json"
+        if not storyboard.is_file():
+            raise RuntimeError("The fixed devotional director storyboard is missing from the FCE repository.")
+        exports = root / "exports"
+        exports.mkdir(parents=True, exist_ok=True)
+        doctor = subprocess.run([str(python), "-m", "fce", "doctor", "--path", str(exports)],
+                                cwd=str(root), capture_output=True, text=True, timeout=45)
+        if doctor.returncode != 0:
+            raise RuntimeError("FCE safety preflight blocked production: " + (doctor.stderr or doctor.stdout)[-1800:])
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        output = exports / ("devotional-voiced-preview-" + stamp + ".mp4")
+        result = subprocess.run(
+            [str(python), "-m", "fce", "render-production",
+             "--storyboard", str(storyboard), "--output", str(output)],
+            cwd=str(root), capture_output=True, text=True, timeout=1800
+        )
+        if result.returncode != 0:
+            raise RuntimeError("FCE production stopped safely: " + (result.stderr or result.stdout or "no report")[-2500:])
+        return result.stdout[-3500:] or "FCE voiced production preview completed."
+
     if action == "fce_sample_video":
         from pathlib import Path
         root = (Path.home() / "Freefall-Cinematic-Engine").resolve()
