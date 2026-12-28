@@ -334,6 +334,12 @@ async def fce_video_inspect() -> str:
 
 
 @mcp.tool()
+async def fce_media_review() -> str:
+    """Read-only six-frame contact sheet plus audio level, silence, and stream-timing diagnostics for the fixed devotional-motion-test.mp4. No media is modified."""
+    return await request_device_action("fce_media_review", timeout=240)
+
+
+@mcp.tool()
 async def fce_repo_render_preview() -> str:
     """Render the fixed light-preview storyboard in ~/Freefall-Cinematic-Engine-Repo. Runs tests and FCE doctor first, enforces thermal/RAM/storage gates, refuses overwrites, and copies to Movies/Freefall when available."""
     return await request_device_action("fce_repo_render_preview", timeout=2400)
@@ -442,7 +448,7 @@ async def fce_source_read(path: str, offset: int = 0) -> str:
 
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_video_inspect|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
+    action: str = Field(..., max_length=1030, pattern="^(battery_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():
@@ -475,7 +481,7 @@ def get_job(job_id: str, x_bridge_key: str | None = Header(default=None)):
 
 class SupervisorJobResult(BaseModel):
     status: str = Field(..., pattern="^(completed|failed)$")
-    result: str = Field("", max_length=4000)
+    result: str = Field("", max_length=240000)
 
 @app.get("/supervisor/next")
 def supervisor_next(x_device_token: str | None = Header(default=None)):
