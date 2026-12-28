@@ -12,13 +12,20 @@ import subprocess
 import tempfile
 from datetime import datetime
 from pathlib import Path
+import sys
 
 from PIL import Image, ImageDraw, ImageFilter
 
+# The script lives beside the Bridge agent, not inside the FCE package.
+# Add the fixed FCE project root before importing its modules; this works
+# whether or not the package was installed editable in the virtualenv.
+ROOT = (Path.home() / "Freefall-Cinematic-Engine").resolve()
+if not (ROOT / "fce" / "__init__.py").is_file():
+    raise RuntimeError("Fixed FCE package is missing under ~/Freefall-Cinematic-Engine/fce.")
+sys.path.insert(0, str(ROOT))
+
 from fce.jobs import JobStore
 from fce.safety import enforce_render_safety
-
-ROOT = (Path.home() / "Freefall-Cinematic-Engine").resolve()
 WIDTH, HEIGHT, FPS = 1280, 720, 24
 SCENES = ((0, 4), (1, 4), (2, 2))
 
