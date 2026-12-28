@@ -518,6 +518,10 @@ PY
             raise RuntimeError("FCE production stopped safely: " + (result.stderr or result.stdout or "no report")[-2500:])
         return result.stdout[-3500:] or "FCE voiced production preview completed."
 
+    if action == "fce_video_inspect":
+        from fce_video_inspect import inspect_video
+        return inspect_video()
+
     if action == "fce_repo_render_preview":
         from fce_repo_render import render_preview
         return render_preview()
