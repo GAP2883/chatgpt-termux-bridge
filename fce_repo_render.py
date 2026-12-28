@@ -9,31 +9,19 @@ def run(args, root, timeout):
         raise RuntimeError((p.stderr or p.stdout or "Command failed")[-2200:])
     return p
 
-def resources():
-    values=[]
-    for f in Path("/sys/class/thermal").glob("thermal_zone*/temp"):
-        try:
-            n=float(f.read_text().strip()); n=n/1000 if abs(n)>200 else n
-            if -10 <= n <= 150: values.append(n)
-        except (OSError, ValueError): pass
-    available=None
-    try:
-        for line in Path("/proc/meminfo").read_text().splitlines():
-            if line.startswith("MemAvailable:"):
-                available=int(line.split()[1])/1024; break
-    except (OSError, ValueError, IndexError): pass
-    disk=shutil.disk_usage(Path.home()).free/(1024*1024)
-    return {"max_temperature_c":round(max(values),1) if values else None,
-            "available_ram_mb":round(available,1) if available is not None else None,
-            "free_storage_mb":round(disk,1)}
+def resources(exports):
+    # Reuse FCE's Qualcomm-aware thermal sensor filtering and configured limits.
+    from fce.safety import inspect_resources, enforce_render_safety
+    report=inspect_resources(exports)
+    enforce_render_safety(exports)
+    ram=report.get("ram_available_mib")
+    if ram is None or ram < 900:
+        raise RuntimeError(f"Render paused: at least 900 MiB free RAM required; found {ram} MiB.")
+    return {"max_temperature_c":report.get("max_temperature_c"),
+            "available_ram_mb":ram,"free_storage_mb":report.get("disk_free_gib",0)*1024}
 
-def gate():
-    r=resources()
-    if r["max_temperature_c"] is None: raise RuntimeError("Thermal sensors unavailable; render refused.")
-    if r["max_temperature_c"] >= 55: raise RuntimeError(f"Render paused for cooling: phone max temperature {r['max_temperature_c']}°C; limit 55°C.")
-    if r["available_ram_mb"] is None or r["available_ram_mb"] < 900: raise RuntimeError(f"Render paused: at least 900 MB free RAM required; found {r['available_ram_mb']} MB.")
-    if r["free_storage_mb"] < 1024: raise RuntimeError("Render paused: at least 1 GB free storage required.")
-    return r
+def gate(exports):
+    return resources(exports)
 
 def render_preview():
     home=Path.home().resolve()
@@ -52,11 +40,11 @@ def render_preview():
     exports=root/"exports"; exports.mkdir(exist_ok=True)
     output=exports/"devotional-motion-test.mp4"
     if output.exists(): raise FileExistsError("Refusing to overwrite exports/devotional-motion-test.mp4.")
-    before=gate()
+    before=gate(exports)
     doctor=run([str(py),"-m","fce","doctor","--path",str(exports)],root,60)
-    after_doctor=gate()
+    after_doctor=gate(exports)
     tests=run([str(py),"-m","pytest","-q"],root,240)
-    before_render=gate()
+    before_render=gate(exports)
     render=run([str(py),"-m","fce","render-production","--storyboard",str(storyboard),"--output",str(output),"--crf","28"],root,1800)
     if not output.is_file() or output.stat().st_size<30000: raise RuntimeError("MP4 missing or too small after render.")
     probe=run(["ffprobe","-v","error","-show_entries","format=duration,size:stream=codec_name,width,height,r_frame_rate","-of","json",str(output)],root,30)
