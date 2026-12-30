@@ -49,7 +49,7 @@ def post_json(url: str, payload: dict, headers: dict, timeout: int = 35):
 
 def forward_to_local(task: dict, gateway_token: str) -> tuple[int, dict, bytes]:
     method = task.get("method")
-    if method not in {"POST", "DELETE"}:
+    if method not in {"GET", "POST", "DELETE"}:
         return 405, {"content-type": "text/plain"}, b"Method not allowed"
 
     # The relay cannot choose a host or port. Only the fixed local MCP path is used.
