@@ -10,7 +10,7 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-MCP_CLIENT_TOKEN = os.getenv("MCP_CLIENT_TOKEN", "")
+MCP_PATH_SECRET = os.getenv("MCP_PATH_SECRET", "")
 PHONE_AGENT_TOKEN = os.getenv("PHONE_AGENT_TOKEN", "")
 MAX_BODY = 2 * 1024 * 1024
 REQUEST_TIMEOUT = 110
@@ -87,16 +87,11 @@ async def agent_result(
     return {"accepted": True}
 
 
-@app.api_route("/mcp", methods=["POST", "DELETE"])
-async def mcp_proxy(
-    request: Request,
-    authorization: str | None = Header(default=None),
-):
-    check_token(
-        authorization[7:] if authorization and authorization.lower().startswith("bearer ") else None,
-        MCP_CLIENT_TOKEN,
-        "MCP client token",
-    )
+@app.api_route("/mcp/{path_secret}", methods=["POST", "DELETE"])
+async def mcp_proxy(request: Request, path_secret: str):
+    # ChatGPT custom MCP connections support OAuth or no-auth, not fixed bearer API keys.
+    # A high-entropy URL path secret protects this single-user endpoint over HTTPS.
+    check_token(path_secret, MCP_PATH_SECRET, "MCP path secret")
     body = await request.body()
     if len(body) > MAX_BODY:
         raise HTTPException(413, "Request too large")
@@ -141,7 +136,7 @@ async def mcp_proxy(
 async def root():
     return {
         "service": "Freefall Phone Relay",
-        "mcp_endpoint": "/mcp",
+        "mcp_endpoint": "/mcp/{path_secret}",
         "health": "/healthz",
         "note": "Phone must be connected for MCP requests to complete.",
     }
