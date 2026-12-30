@@ -303,6 +303,37 @@ def execute(action):
         if len(value) > 4000:
             raise ValueError("NotebookLM text input is too long")
         return json.dumps(notebooklm_companion("set_text", target="", text=value))
+    # Authenticated full-user Termux command execution. Runs as the normal Termux app user, never root.
+    if action.startswith("termux_shell:"):
+        import base64
+        from pathlib import Path
+        encoded = action.split(":", 1)[1]
+        try:
+            payload = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("utf-8"))
+        except Exception as exc:
+            raise ValueError("Invalid Termux shell payload") from exc
+        command = payload.get("command") if isinstance(payload, dict) else None
+        timeout = payload.get("timeout", 120) if isinstance(payload, dict) else 120
+        if not isinstance(command, str) or not command.strip() or len(command) > 8000:
+            raise ValueError("Command must be 1-8000 characters")
+        if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 1800:
+            raise ValueError("Timeout must be between 1 and 1800 seconds")
+        shell = shutil.which("bash") or shutil.which("sh")
+        if not shell:
+            raise RuntimeError("No Termux shell executable was found")
+        try:
+            result = subprocess.run(command, shell=True, executable=shell, cwd=str(Path.home()),
+                                    capture_output=True, text=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            raise RuntimeError((stdout + "\n" + stderr + f"\nCommand timed out after {timeout}s")[-12000:]) from exc
+        output = (result.stdout or "")
+        if result.stderr:
+            output += ("\n" if output else "") + "[stderr]\n" + result.stderr
+        return json.dumps({"returncode": result.returncode, "cwd": str(Path.home()),
+                           "output": output[-12000:] or "(no output)"}, ensure_ascii=False)
+
     # Explicit allowlist for fixed actions.
     if action == "battery_status":
         raw = run_api(["termux-battery-status"])
