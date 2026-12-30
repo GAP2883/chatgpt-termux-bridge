@@ -87,7 +87,7 @@ async def agent_result(
     return {"accepted": True}
 
 
-@app.api_route("/mcp/{path_secret}", methods=["POST", "DELETE"])
+@app.api_route("/mcp/{path_secret}", methods=["GET", "POST", "DELETE"])
 async def mcp_proxy(request: Request, path_secret: str):
     # ChatGPT custom MCP connections support OAuth or no-auth, not fixed bearer API keys.
     # A high-entropy URL path secret protects this single-user endpoint over HTTPS.
