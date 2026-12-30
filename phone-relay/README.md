@@ -18,8 +18,8 @@ The relay does not render media, access project files, or execute shell commands
 - Plan: free for initial testing only
 
 Set two environment variables in Render:
-- MCP_CLIENT_TOKEN: random secret, at least 32 characters
-- PHONE_AGENT_TOKEN: a different random secret, at least 32 characters
+- MCP_PATH_SECRET: random secret, at least 48 characters. It becomes the final segment of the public MCP URL.
+- PHONE_AGENT_TOKEN: a different random secret, at least 32 characters.
 
 Do not put secrets in Git.
 
@@ -40,10 +40,9 @@ Protect this file (chmod 600). The agent forwards only to http://127.0.0.1:8766/
 ## MCP client
 
 Configure the remote MCP URL as:
-https://YOUR-RENDER-SERVICE.onrender.com/mcp
+https://YOUR-RENDER-SERVICE.onrender.com/mcp/YOUR_MCP_PATH_SECRET
 
-Use HTTP Authorization:
-Bearer YOUR_MCP_CLIENT_TOKEN
+In ChatGPT, select **No authentication**. The unguessable path secret protects this personal endpoint over HTTPS; keep the complete URL private and rotate the secret if it is exposed.
 
 ## Operational limits
 
@@ -54,7 +53,7 @@ This first version keeps its request queue in memory and supports one phone agen
 - GET /healthz — service health and phone connection status (no secrets)
 - GET /agent/poll — authenticated phone-agent long poll
 - POST /agent/result — authenticated phone-agent result
-- POST /mcp — authenticated MCP proxy
-- DELETE /mcp — authenticated MCP session termination proxy
+- POST /mcp/{path_secret} — secret-path MCP proxy
+- DELETE /mcp/{path_secret} — secret-path MCP session termination proxy
 
 There is no arbitrary shell or general HTTP proxy endpoint.
