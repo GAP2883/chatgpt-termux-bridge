@@ -21,7 +21,9 @@ mcp = FastMCP(
         enable_dns_rebinding_protection=True,
         allowed_hosts=[
             "chatgpt-termux-bridge-hyil.onrender.com",
-            "chatgpt-termux-bridge-hyil.onrender.com:*"
+            "chatgpt-termux-bridge-hyil.onrender.com:*",
+            "127.0.0.1",
+            "127.0.0.1:*"
         ],
         allowed_origins=[]
     )
