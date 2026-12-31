@@ -442,21 +442,6 @@ async def fce_storyboard_send(project_slug: str, storyboard_json: str) -> str:
     return f"Storyboard queued (transfer id {payload_id}), but the phone has not responded yet. Keep the Termux agent running and check bridge status."
 
 @mcp.tool()
-async def termux_shell(command: str, timeout: int = 120) -> str:
-    """Execute a command in the paired phone's Termux shell as the normal app user. Supports file changes, package installation, Git, builds and deployments; never root. Timeout 1-1800 seconds; output is capped."""
-    import base64 as _base64
-    import json as _json
-    if not isinstance(command, str) or not command.strip() or len(command) > 8000:
-        return "Command must be 1-8000 characters."
-    if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 1800:
-        return "Timeout must be between 1 and 1800 seconds."
-    payload = _base64.urlsafe_b64encode(_json.dumps({"command": command, "timeout": timeout}).encode("utf-8")).decode("ascii").rstrip("=")
-    if len(payload) > 12000:
-        return "Encoded command is too large."
-    return await request_device_action("termux_shell:" + payload, timeout=timeout + 30)
-
-
-@mcp.tool()
 async def run_approved_task(task: Literal["storage_summary", "notify_test", "octop_init_help", "octop_provider_diagnostic"]) -> str:
     """Run one explicitly approved Termux task: storage_summary, notify_test, show Octop initialization help, or inspect Octop provider code in Debian PRoot. No arbitrary shell commands are accepted."""
     return await request_device_action(task)
@@ -585,7 +570,7 @@ async def fce_source_read(path: str, offset: int = 0) -> str:
 
 
 class JobRequest(BaseModel):
-    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|fce_share_v4_image|fce_share_v5_image|fce_share_v6_image|fce_share_v7_image|fce_share_v8_image|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7})|termux_shell:[A-Za-z0-9_-]{1,12000})$")
+    action: str = Field(..., max_length=16500, pattern="^(bridge_agent_update|fce_share_v4_image|fce_share_v5_image|fce_share_v6_image|fce_share_v7_image|fce_share_v8_image|battery_status|thermal_status|device_time|storage_summary|notify_test|git_status|freefall_android_bootstrap|octop_setup|octop_init_help|octop_provider_diagnostic|octop_chat_test|octop_http_probe|octop_models_list|octop_model_set:[A-Za-z0-9_.:-]{1,120}/[A-Za-z0-9_.:@+-]{1,120}|mobile_render_(health|services|diagnostics)|mobile_render_(start|stop|restart|logs):[A-Za-z0-9_-]{1,40}|freefall_repo_inspect|fce_v5_v8_phone_validate|notebooklm_android_status|notebooklm_open|notebooklm_screen_dump|notebooklm_screenshot|notebooklm_back|fce_sample_video|fce_production_preview|fce_repo_render_preview|fce_repo_render_cinematic_preview|fce_repo_render_cinematic_preview_v3|fce_video_inspect|fce_media_review|fce_doctor|fce_storyboard_import:[0-9a-f]{32}|fce_source_list|fce_source_read:[A-Za-z0-9_-]{1,500}:(0|[1-9][0-9]{0,7}))$")
 
 @app.get("/health")
 def health():
